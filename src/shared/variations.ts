@@ -79,7 +79,7 @@ function parseHeaders(pgn: string): { headers: Record<string, string>; body: str
 }
 
 const TOKEN =
-  /\s+|\{(?<brace>[^}]*)\}|;(?<line>[^\n]*)|(?<open>\()|(?<close>\))|\$(?<nag>\d{1,3})|(?<movenumber>\d{1,6})\.+|(?<termination>1-0|0-1|1\/2-1\/2|\*)|(?<san>[^\s{}()$;]+)/y;
+  /\s+|(?<open>\()|(?<close>\))|\$(?<nag>\d{1,3})|(?<movenumber>\d{1,6})\.+|(?<termination>1-0|0-1|1\/2-1\/2|\*)|(?<san>[^\s{}()$;]+)/y;
 
 export function parseVariations(pgn: string): VariationTree {
   if (new TextEncoder().encode(pgn).length > LIMITS.pgnBytes)
@@ -104,16 +104,25 @@ export function parseVariations(pgn: string): VariationTree {
 
   let position = 0;
   while (position < body.length) {
+    // Brace and semicolon comments are read by index search, which is linear by construction.
+    if (body[position] === '{' || body[position] === ';') {
+      const isBrace = body[position] === '{';
+      const end = isBrace ? body.indexOf('}', position + 1) : body.indexOf('\n', position + 1);
+      if (isBrace && end < 0) throw new Error('Unable to read this PGN movetext.');
+      const stop = end < 0 ? body.length : end;
+      const text = body.slice(position + 1, stop).trim();
+      position = isBrace ? stop + 1 : stop;
+      const target = (lastMove ?? current) as TreeNode;
+      if (text) target.comment = target.comment ? `${target.comment} ${text}` : text;
+      continue;
+    }
     TOKEN.lastIndex = position;
     const match = TOKEN.exec(body);
     if (!match) throw new Error('Unable to read this PGN movetext.');
     position = TOKEN.lastIndex;
     const groups = match.groups ?? {};
     const target = (lastMove ?? current) as TreeNode;
-    if (groups.brace !== undefined || groups.line !== undefined) {
-      const text = (groups.brace ?? groups.line ?? '').trim();
-      if (text) target.comment = target.comment ? `${target.comment} ${text}` : text;
-    } else if (groups.open !== undefined) {
+    if (groups.open !== undefined) {
       if (!lastMove) throw new Error('A variation must follow a move.');
       if (stack.length >= MAX_NESTING) throw new Error('Variations are nested too deeply.');
       stack.push({ current, lastMove, lastParent });

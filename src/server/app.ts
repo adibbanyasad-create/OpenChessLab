@@ -73,6 +73,11 @@ export function apiTokensMatch(expected: string, supplied: string): boolean {
 // Those are the only third-party origins the page may contact.
 export const ONLINE_IMPORT_ORIGINS = ['https://api.chess.com', 'https://lichess.org'] as const;
 
+/** Releases the book's file descriptor at shutdown. Safe to call when no book is configured. */
+function closeBook(book: PolyglotBook | undefined): void {
+  book?.close();
+}
+
 export async function createApp(
   options: {
     config?: ServerConfig;
@@ -146,9 +151,10 @@ export async function createApp(
                 : 'Invalid request.',
     });
   });
+  // Lifecycle hook, not an HTTP route: releases the job manager and the book file descriptor.
   app.addHook('onClose', async () => {
     await jobs.close();
-    book?.close();
+    closeBook(book);
   });
 
   app.addHook('onRequest', async (request) => {

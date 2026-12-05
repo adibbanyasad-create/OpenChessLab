@@ -69,3 +69,15 @@ describe('annotation suffixes', () => {
     expect(moves.children[0]!.children[0]!.nags).toEqual([5]);
   });
 });
+
+describe('comment syntax after the tokenizer change', () => {
+  it('attaches brace and semicolon comments to the preceding move', () => {
+    const tree = parseVariations('1. e4 {Good move} e5 ; a line comment\n2. Nf3 *');
+    expect(tree.root.children[0]!.comment).toBe('Good move');
+    expect(tree.root.children[0]!.children[0]!.comment).toBe('a line comment');
+  });
+
+  it('rejects an unterminated brace comment', () => {
+    expect(() => parseVariations('1. e4 {never closed')).toThrow('Unable to read');
+  });
+});
