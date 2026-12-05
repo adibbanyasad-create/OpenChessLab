@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { pvToSan, validPosition } from '../shared/chess.js';
+import { LIMITS } from '../shared/limits.js';
 import type {
   AnalysisResult,
   EngineLine,
@@ -410,11 +411,14 @@ export class UciEngine {
     signal.throwIfAborted();
     if (!this.settings) throw new EngineError('Start the engine before searching.');
     const chess = validPosition(fen);
+    if (!Number.isFinite(moveTimeMs)) throw new EngineError('Move time must be a number.');
+    // Clamp at the point of use: the timer and the UCI command both take this bounded value.
+    const budgetMs = Math.min(Math.max(Math.trunc(moveTimeMs), 1), LIMITS.matchMoveTimeMaxMs);
     this.send(`position fen ${chess.fen()}`);
     const best = await this.waitFor(
       (line) => line.startsWith('bestmove '),
-      `go movetime ${moveTimeMs}`,
-      moveTimeMs + 5_000,
+      `go movetime ${budgetMs}`,
+      budgetMs + 5_000,
       signal,
     );
     const move = best.split(/\s+/)[1] ?? '';

@@ -240,14 +240,20 @@ export async function createApp(
     }
   });
 
-  app.get('/api/book', async (request) => {
+  // Book and PGN parsing are cheap but read files or run parsers on every call; they get their
+  // own limit, higher than the costly-route tier, so Study navigation is not throttled.
+  const browsing =
+    options.rateLimit === false
+      ? {}
+      : { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
+  app.get('/api/book', browsing, async (request) => {
     const { fen } = z.object({ fen: fenSchema }).strict().parse(request.query);
     const position = checkFen(fen);
     if (!book) return { configured: false, moves: [] };
     return { configured: true, moves: book.movesFor(position) };
   });
 
-  app.post('/api/variations/parse', async (request) => {
+  app.post('/api/variations/parse', browsing, async (request) => {
     const { pgn } = variationsSchema.parse(request.body);
     try {
       return parseVariations(pgn);

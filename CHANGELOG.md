@@ -26,6 +26,7 @@ Meaningful changes are recorded here. Source publication and a tagged GitHub rel
 - Client logic in benchmark history, offline engine, online sync, and the API helper is included in test coverage.
 - The Android release build refuses to run without signing secrets and verifies the APK is not debug-signed.
 - The server refuses to listen on a non-loopback address without an API token unless `OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE=1` is set.
+- Hardened the new PGN reader against quadratic and backtracking input (adversarial inputs at 200 KB finish in tens of milliseconds), stored PGN header names as plain data, and bounded engine move time at the point of use. `GET /api/book` and `POST /api/variations/parse` have their own rate limit of 120 requests per minute.
 
 ### Changed
 

@@ -58,20 +58,28 @@ function rootNode(fen: string): TreeNode {
   return { san: '', uci: '', fen, nags: [], children: [] };
 }
 
+// Sticky matching from an index avoids copying the remaining text for every header.
+const HEADER = /\[(?<name>\w+)\s+"(?<value>(?:[^"\\]|\\.)*)"\]\s*/y;
+
 function parseHeaders(pgn: string): { headers: Record<string, string>; body: string } {
-  const headers: Record<string, string> = {};
-  let rest = pgn.replace(/^\uFEFF/, '').trimStart();
+  const text = pgn.replace(/^\uFEFF/, '');
+  // Map plus Object.fromEntries keeps a header named __proto__ as ordinary data.
+  const headers = new Map<string, string>();
+  let position = text.length - text.trimStart().length;
   for (;;) {
-    const match = /^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*/.exec(rest);
+    HEADER.lastIndex = position;
+    const match = HEADER.exec(text);
     if (!match) break;
-    headers[match[1]!] = match[2]!.replace(/\\(["\\])/g, '$1');
-    rest = rest.slice(match[0].length);
+    const name = match.groups?.name ?? '';
+    const value = (match.groups?.value ?? '').replace(/\\(["\\])/g, '$1');
+    headers.set(name, value);
+    position = HEADER.lastIndex;
   }
-  return { headers, body: rest };
+  return { headers: Object.fromEntries(headers), body: text.slice(position) };
 }
 
 const TOKEN =
-  /\s+|\{(?<brace>[^}]*)\}|;(?<line>[^\n]*)|(?<open>\()|(?<close>\))|\$(?<nag>\d{1,3})|(?<movenumber>\d+)\.+|(?<termination>1-0|0-1|1\/2-1\/2|\*)|(?<san>[^\s{}()$;]+)/y;
+  /\s+|\{(?<brace>[^}]*)\}|;(?<line>[^\n]*)|(?<open>\()|(?<close>\))|\$(?<nag>\d{1,3})|(?<movenumber>\d{1,6})\.+|(?<termination>1-0|0-1|1\/2-1\/2|\*)|(?<san>[^\s{}()$;]+)/y;
 
 export function parseVariations(pgn: string): VariationTree {
   if (new TextEncoder().encode(pgn).length > LIMITS.pgnBytes)
@@ -123,8 +131,11 @@ export function parseVariations(pgn: string): VariationTree {
       result = groups.termination;
     } else if (groups.san !== undefined) {
       const token = groups.san;
-      const suffix = /[!?]+$/.exec(token)?.[0] ?? '';
-      const cleanSan = token.slice(0, token.length - suffix.length);
+      // Strip annotation suffixes with a linear scan; a suffix regex can backtrack quadratically.
+      let end = token.length;
+      while (end > 0 && (token[end - 1] === '!' || token[end - 1] === '?')) end--;
+      const cleanSan = token.slice(0, end);
+      const suffix = token.slice(end);
       const line = new Chess(current.fen);
       const made = playSan(line, cleanSan);
       if (!made) throw new Error(`Move "${token}" is not legal in this position.`);
