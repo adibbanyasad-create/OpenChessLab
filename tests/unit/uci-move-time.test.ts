@@ -69,7 +69,7 @@ describe('bestMove move time is bounded at the point of use', () => {
 });
 
 describe('the response timer is bounded at its sink', () => {
-  it('does not turn a non-finite timeout into an immediate timeout', async () => {
+  it('refuses a non-finite or out-of-range timeout instead of arming the timer', async () => {
     const engine = new UciEngine({
       id: 'timer-fixture',
       name: 'Timer fixture',
@@ -81,10 +81,16 @@ describe('the response timer is bounded at its sink', () => {
     const controller = new AbortController();
     try {
       await engine.start({ depth: 4, threads: 1, hash: 16, multiPv: 1 }, controller.signal);
-      // Without the bound, setTimeout(NaN) fires at once and rejects with the timeout message.
-      const pending = engine['waitFor'](() => false, 'noop', Number.NaN, controller.signal);
-      setTimeout(() => controller.abort(new Error('Stopped by the test.')), 150);
-      await expect(pending).rejects.toThrow('Stopped by the test.');
+      // setTimeout(NaN) would fire at once, so NaN must be refused, not armed.
+      await expect(
+        engine['waitFor'](() => false, 'noop', Number.NaN, controller.signal),
+      ).rejects.toThrow('out of range');
+      await expect(
+        engine['waitFor'](() => false, 'noop', LIMITS.jobTimeoutMs + 1, controller.signal),
+      ).rejects.toThrow('out of range');
+      await expect(engine['waitFor'](() => false, 'noop', 0, controller.signal)).rejects.toThrow(
+        'out of range',
+      );
     } finally {
       await engine.close();
     }

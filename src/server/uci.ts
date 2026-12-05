@@ -259,10 +259,10 @@ export class UciEngine {
     timeoutMs: number,
     signal: AbortSignal,
   ): Promise<string> {
-    // Bound the timer at its only sink: an unbounded or non-finite duration must not reach setTimeout.
-    const bounded = Number.isFinite(timeoutMs)
-      ? Math.min(Math.max(timeoutMs, 1), LIMITS.jobTimeoutMs)
-      : LIMITS.probeTimeoutMs;
+    // Refuse an out-of-range duration before it reaches the timer. Every caller passes a fixed
+    // or already-bounded value, all well under the job limit.
+    if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > LIMITS.jobTimeoutMs)
+      return Promise.reject(new EngineError('Engine timeout is out of range.'));
     return new Promise((resolve, reject) => {
       if (signal.aborted) {
         reject(signal.reason);
@@ -297,7 +297,7 @@ export class UciEngine {
           waiter.reject(
             new EngineError('Engine response timed out. The process has been stopped.'),
           ),
-        bounded,
+        timeoutMs,
       );
       this.waiters.add(waiter);
       signal.addEventListener('abort', onAbort, { once: true });
