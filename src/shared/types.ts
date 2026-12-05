@@ -183,8 +183,57 @@ export interface BenchmarkResult {
   environment: { platform: string; arch: string; cpus: number; node: string };
 }
 
-export type JobResult = AnalysisResult | ReviewResult | BenchmarkResult;
-export type JobKind = 'analysis' | 'review' | 'benchmark';
+export interface MatchGame {
+  index: number;
+  whiteEngineId: string;
+  blackEngineId: string;
+  /** Result from the perspective of the match's first engine (A). */
+  outcome: 'a' | 'b' | 'draw';
+  termination:
+    'checkmate' | 'stalemate' | 'insufficient' | 'repetition' | 'fifty-move' | 'max-plies';
+  opening: string;
+  bookPlies: number;
+  plies: number;
+  moves: string[];
+}
+
+export interface MatchResult {
+  id: string;
+  appVersion?: string;
+  createdAt: string;
+  engineA: string;
+  engineB: string;
+  settings: { depth: number; threads: number; hash: number; moveTimeMs: number; maxPlies: number };
+  games: MatchGame[];
+  score: { wins: number; draws: number; losses: number; a: number; b: number };
+  elo: EloEstimate | null;
+  sprt: SprtResult | null;
+  environment: { platform: string; arch: string; cpus: number; node: string };
+}
+
+export interface EloEstimate {
+  /** Elo of engine A relative to engine B; null when the score is 0% or 100%. */
+  elo: number | null;
+  /** Symmetric 95% interval; null when the interval is not finite. */
+  low: number | null;
+  high: number | null;
+  /** Mean score of A, from 0 to 1. */
+  score: number;
+}
+
+export interface SprtResult {
+  elo0: number;
+  elo1: number;
+  alpha: number;
+  beta: number;
+  llr: number;
+  lowerBound: number;
+  upperBound: number;
+  decision: 'accept-h0' | 'accept-h1' | 'continue';
+}
+
+export type JobResult = AnalysisResult | ReviewResult | BenchmarkResult | MatchResult;
+export type JobKind = 'analysis' | 'review' | 'benchmark' | 'match';
 export type JobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface JobProgress {

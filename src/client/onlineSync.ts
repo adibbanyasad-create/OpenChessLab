@@ -24,10 +24,15 @@ export async function fetchChessComGames(username: string, limit = 10): Promise<
   if (!cleanUser) throw new Error('Enter a Chess.com username.');
 
   const archivesUrl = `https://api.chess.com/pub/player/${encodeURIComponent(cleanUser)}/games/archives`;
-  const archivesRes = await fetch(archivesUrl, {
-    headers: { 'User-Agent': USER_AGENT },
-    signal: AbortSignal.timeout(12_000),
-  });
+  let archivesRes: Response;
+  try {
+    archivesRes = await fetch(archivesUrl, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(12_000),
+    });
+  } catch {
+    throw new Error('Chess.com could not be reached. Check your connection and try again.');
+  }
   if (archivesRes.status === 404) throw new Error(`Chess.com user "${username}" was not found.`);
   if (!archivesRes.ok) throw new Error(`Chess.com API error (HTTP ${archivesRes.status}).`);
 
@@ -37,6 +42,7 @@ export async function fetchChessComGames(username: string, limit = 10): Promise<
   // Fetch the latest monthly archive, and previous month if needed to reach `limit`.
   const collected: OnlineGameItem[] = [];
   const targetArchives = archives.slice(-2).reverse();
+  let failedArchives = 0;
 
   for (const archiveUrl of targetArchives) {
     if (collected.length >= limit) break;
@@ -45,7 +51,10 @@ export async function fetchChessComGames(username: string, limit = 10): Promise<
         headers: { 'User-Agent': USER_AGENT },
         signal: AbortSignal.timeout(12_000),
       });
-      if (!gamesRes.ok) continue;
+      if (!gamesRes.ok) {
+        failedArchives++;
+        continue;
+      }
       const { games } = (await gamesRes.json()) as {
         games?: {
           url: string;
@@ -93,10 +102,14 @@ export async function fetchChessComGames(username: string, limit = 10): Promise<
         if (collected.length >= limit) break;
       }
     } catch {
-      /* Continue with whatever games were retrieved. */
+      // A failed archive is reported below when nothing else was retrieved.
+      failedArchives++;
     }
   }
 
+  // Partial results are useful; a total failure must not look like an empty account.
+  if (!collected.length && failedArchives > 0)
+    throw new Error('Chess.com games could not be loaded right now. Try again shortly.');
   return collected;
 }
 

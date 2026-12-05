@@ -8,6 +8,12 @@
 
 `OPENCHESSLAB_API_TOKEN` is optional for local use and must contain 24-512 visible ASCII characters without spaces when set. All API endpoints except health require the token. Enter it in the interface's Connection settings; it stays in session storage, not persistent local storage. Generate it with a cryptographically secure tool. Use TLS outside loopback.
 
+`OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE=1` acknowledges that the server will listen on a non-loopback `HOST` without `OPENCHESSLAB_API_TOKEN`. Without this acknowledgement or a token, startup fails with a message. The variable is an explicit opt-in; leave it unset unless the network is controlled by you.
+
+`POLYGLOT_BOOK` is an optional absolute path to a Polyglot `.bin` opening book. The file must exist at startup. Book moves appear in `GET /api/book` and can start match games when `useBook` is set. Books are read-only and never sent to the browser in full.
+
+`SYZYGY_PATH` is an optional absolute path to a directory of Syzygy tablebase files. It is sent as `SyzygyPath` only to engines that advertise that option; other engines produce a warning and do not use tablebases. The directory must exist at startup. Tablebase files are local only; the server makes no network requests for them. Check the licence of the files you install.
+
 `ENGINES_CONFIG` points to a JSON registry loaded at startup. Environment files are not automatically read.
 
 `FRAME_ANCESTORS` defaults to `'self'`, preventing third-party iframe embedding. For a trusted Arena preview, an operator can explicitly set it to `'self' https://arena.ai https://*.arena.ai`. Only CSP self/none keywords and HTTPS origins are accepted. Keep the restrictive default for standalone deployments.

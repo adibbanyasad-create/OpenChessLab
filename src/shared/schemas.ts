@@ -80,3 +80,40 @@ export const benchmarkSchema = z
 export type AnalysisRequest = z.infer<typeof analysisSchema>;
 export type ReviewRequest = z.infer<typeof reviewSchema>;
 export type BenchmarkRequest = z.infer<typeof benchmarkSchema>;
+
+export const matchSchema = z
+  .object({
+    engineA: engineIdSchema,
+    engineB: engineIdSchema,
+    games: z.number().int().min(1).max(LIMITS.maxMatchGames).default(10),
+    moveTimeMs: z
+      .number()
+      .int()
+      .min(LIMITS.matchMoveTimeMinMs)
+      .max(LIMITS.matchMoveTimeMaxMs)
+      .default(100),
+    maxPlies: z.number().int().min(20).max(LIMITS.maxMatchPlies).default(300),
+    openings: z.array(fenSchema).max(LIMITS.maxOpeningFens).default([]),
+    useBook: z.boolean().default(false),
+    threads: z.number().int().min(1).max(LIMITS.maxThreads).default(1),
+    hash: z.number().int().min(16).max(LIMITS.maxHash).default(16),
+    sprt: z
+      .object({
+        elo0: z.number().min(-200).max(200),
+        elo1: z.number().min(-200).max(200),
+        alpha: z.number().min(0.001).max(0.25).default(0.05),
+        beta: z.number().min(0.001).max(0.25).default(0.05),
+      })
+      .strict()
+      .refine((value) => value.elo0 < value.elo1, 'elo0 must be lower than elo1.')
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (value) => value.games * value.maxPlies * value.moveTimeMs <= LIMITS.maxMatchBudgetMs,
+    'This match could exceed the two-hour engine-time budget. Reduce games, plies, or move time.',
+  );
+
+export const variationsSchema = z.object({ pgn: pgnSchema }).strict();
+
+export type MatchInput = z.infer<typeof matchSchema>;

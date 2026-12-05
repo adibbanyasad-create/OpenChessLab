@@ -98,7 +98,7 @@ describe('bounded job admission and lifecycle', () => {
     const job = jobs.create('analysis', pending);
     await vi.advanceTimersByTimeAsync(LIMITS.jobTimeoutMs + 1);
     expect(jobs.get(job.id).status).toBe('failed');
-    expect(jobs.get(job.id).error).toContain('five-minute');
+    expect(jobs.get(job.id).error).toContain('safety limit');
     await jobs.close();
   });
   it('bounds retention and evicts old finished records', async () => {

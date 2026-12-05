@@ -1,10 +1,18 @@
 import { availableParallelism, arch, platform } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { meanScoreCp, scoreDisagreementCp } from '../shared/chess.js';
+import { LIMITS } from '../shared/limits.js';
 import { assembleReview, type PositionAnalysis } from '../shared/review.js';
 import { identifySuite } from '../shared/suites.js';
 import type { AnalysisRequest, BenchmarkRequest, ReviewRequest } from '../shared/schemas.js';
-import type { BenchmarkResult, GameData, JobProgress, ReviewResult } from '../shared/types.js';
+import type {
+  BenchmarkComparison,
+  BenchmarkResult,
+  BenchmarkRow,
+  GameData,
+  JobProgress,
+  ReviewResult,
+} from '../shared/types.js';
 import type { EngineConfig } from './config.js';
 import { UciEngine } from './uci.js';
 import { APP_VERSION } from './version.js';
@@ -44,8 +52,12 @@ export async function reviewGame(
   const started = performance.now();
   const { depth, threads, hash, multiPv } = request;
   const positions: PositionAnalysis[] = [];
+  // Engine warnings (ignored options, unconfirmed depth, missing statistics) are
+  // kept with the review so its provenance is as honest as a benchmark's.
+  const warnings = new Set<string>();
   try {
     await engine.start(request, signal);
+    for (const warning of engine.capabilities().warnings) warnings.add(warning);
     for (const [ply, fen] of game.positions.entries()) {
       signal.throwIfAborted();
       progress({
@@ -54,6 +66,7 @@ export async function reviewGame(
         message: `Reviewing position ${ply + 1} of ${game.positions.length}`,
       });
       const analysis = await engine.analyze(fen, signal, undefined, 1_500);
+      for (const warning of analysis.warnings) warnings.add(warning);
       positions.push({
         score: analysis.lines[0]!.score,
         depth: analysis.completedDepth,
@@ -71,7 +84,7 @@ export async function reviewGame(
         { depth, threads, hash, multiPv },
         Math.round(performance.now() - started),
       ),
-      warnings: [],
+      warnings: [...warnings].slice(0, LIMITS.maxReportedWarnings),
     };
   } finally {
     await engine.close();
@@ -115,7 +128,10 @@ export async function runBenchmark(
           message: `${config.name} / ${position.name}`,
         });
         const analysis = await engine.analyze(position.fen, signal, undefined, 10_000);
-        const line = analysis.lines[0]!;
+        const line = analysis.lines[0];
+        if (!line) {
+          throw new Error(`${config.name} returned no principal variation for ${position.name}.`);
+        }
         result.rows.push({
           engineId: config.id,
           engineName: analysis.engineName,
@@ -138,25 +154,33 @@ export async function runBenchmark(
       await engine.close();
     }
   }
-  const byPosition = new Map<string, (typeof result.rows)[number][]>();
-  for (const row of result.rows) {
+  result.comparisons = benchmarkComparisons(result.rows);
+  return result;
+}
+
+/** Per-position comparison of engine scores. A row without a finite score counts as missing. */
+export function benchmarkComparisons(
+  rows: readonly Pick<BenchmarkRow, 'fen' | 'score'>[],
+): Record<string, BenchmarkComparison> {
+  const byPosition = new Map<string, Pick<BenchmarkRow, 'fen' | 'score'>[]>();
+  for (const row of rows) {
     const group = byPosition.get(row.fen) ?? [];
     group.push(row);
     byPosition.set(row.fen, group);
   }
-  result.comparisons = Object.fromEntries(
-    [...byPosition].map(([fen, rows]) => {
-      const scores = rows.map((row) => row.score);
+  return Object.fromEntries(
+    [...byPosition].map(([fen, group]) => {
+      const scores = group.map((row) => row.score);
+      const present = scores.filter((score) => Number.isFinite(score.value));
       return [
         fen,
         {
-          meanCp: meanScoreCp(scores),
-          disagreementCp: scoreDisagreementCp(scores),
-          mateCount: scores.filter((score) => score.type === 'mate').length,
-          missingScoreCount: 0,
+          meanCp: meanScoreCp(present),
+          disagreementCp: scoreDisagreementCp(present),
+          mateCount: present.filter((score) => score.type === 'mate').length,
+          missingScoreCount: scores.length - present.length,
         },
       ];
     }),
   );
-  return result;
 }

@@ -4,14 +4,26 @@ import rateLimit from '@fastify/rate-limit';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { z, ZodError } from 'zod';
-import { analysisSchema, benchmarkSchema, pgnSchema, reviewSchema } from '../shared/schemas.js';
+import {
+  analysisSchema,
+  benchmarkSchema,
+  fenSchema,
+  matchSchema,
+  pgnSchema,
+  reviewSchema,
+  variationsSchema,
+} from '../shared/schemas.js';
 import { LIMITS } from '../shared/limits.js';
 import { parseGame, validPosition } from '../shared/chess.js';
 import { benchmarkCsv, reviewCsv } from '../shared/csv.js';
 import { createBundle } from '../shared/bundles.js';
+import { matchTimeoutMs, reviewTimeoutMs } from '../shared/limits.js';
+import { parseVariations } from '../shared/variations.js';
 import { BENCHMARK_SUITES } from '../shared/suites.js';
 import type { BenchmarkResult, ReviewResult } from '../shared/types.js';
 import { loadConfig, loadEngines, type EngineConfig, type ServerConfig } from './config.js';
+import { runMatch } from './match.js';
+import { PolyglotBook } from './polyglot.js';
 import { AppError } from './errors.js';
 import { recommendHardware } from './hardware.js';
 import { JobManager } from './jobs.js';
@@ -57,6 +69,10 @@ export function apiTokensMatch(expected: string, supplied: string): boolean {
   );
 }
 
+// Browser-side online import reads public Chess.com and Lichess APIs directly.
+// Those are the only third-party origins the page may contact.
+export const ONLINE_IMPORT_ORIGINS = ['https://api.chess.com', 'https://lichess.org'] as const;
+
 export async function createApp(
   options: {
     config?: ServerConfig;
@@ -66,7 +82,12 @@ export async function createApp(
   } = {},
 ) {
   const config = options.config ?? loadConfig();
-  const engines = options.engines ?? loadEngines();
+  // Tablebase paths are server-owned: they are attached to engine configs here,
+  // never taken from request bodies.
+  const engines = (options.engines ?? loadEngines()).map((engine) =>
+    config.tablebasePath ? { ...engine, tablebasePath: config.tablebasePath } : engine,
+  );
+  const book = config.polyglotBookPath ? PolyglotBook.open(config.polyglotBookPath) : undefined;
   const app = Fastify({
     logger: options.logger ?? false,
     bodyLimit: 300_000,
@@ -127,6 +148,7 @@ export async function createApp(
   });
   app.addHook('onClose', async () => {
     await jobs.close();
+    book?.close();
   });
 
   app.addHook('onRequest', async (request) => {
@@ -172,7 +194,7 @@ export async function createApp(
     // scripts. Plain 'unsafe-eval' is deliberately not used.
     reply.header(
       'Content-Security-Policy',
-      `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${config.frameAncestors}`,
+      `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' ${ONLINE_IMPORT_ORIGINS.join(' ')}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${config.frameAncestors}`,
     );
     if (/^\/api(?:\/|\?|$)/.test(_request.url) || _request.routeOptions.url?.startsWith('/api/'))
       reply.header('Cache-Control', 'no-store');
@@ -197,24 +219,40 @@ export async function createApp(
   app.get('/api/engines/:id/options', costly, async (request) => {
     const { id } = z.object({ id: z.string().min(1).max(64) }).parse(request.params);
     const engine = lookupEngine(id);
-    const probe = new UciEngine(engine);
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 20_000);
-      try {
-        await probe.start({ depth: 1, threads: 1, hash: 16, multiPv: 1 }, controller.signal);
-        return { id: engine.id, ...probe.capabilities() };
-      } finally {
-        clearTimeout(timeout);
-      }
+      // Runs under the same admission rules as jobs, so a probe can never start an
+      // extra engine process beside a benchmark or past the two-slot limit.
+      return await jobs.exclusive(async (signal) => {
+        const probe = new UciEngine(engine);
+        try {
+          await probe.start({ depth: 1, threads: 1, hash: 16, multiPv: 1 }, signal);
+          return { id: engine.id, ...probe.capabilities() };
+        } finally {
+          await probe.close();
+        }
+      });
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError(
         502,
         'The engine did not respond to option discovery. Check the server-side engine configuration.',
       );
-    } finally {
-      await probe.close();
+    }
+  });
+
+  app.get('/api/book', async (request) => {
+    const { fen } = z.object({ fen: fenSchema }).strict().parse(request.query);
+    const position = checkFen(fen);
+    if (!book) return { configured: false, moves: [] };
+    return { configured: true, moves: book.movesFor(position) };
+  });
+
+  app.post('/api/variations/parse', async (request) => {
+    const { pgn } = variationsSchema.parse(request.body);
+    try {
+      return parseVariations(pgn);
+    } catch (error) {
+      throw new AppError(400, error instanceof Error ? error.message : 'Invalid PGN.');
     }
   });
 
@@ -241,8 +279,10 @@ export async function createApp(
     if (game.moves.length > LIMITS.reviewPlies)
       throw new AppError(400, `Reviews are limited to ${LIMITS.reviewPlies} half-moves.`);
     const engine = lookupEngine(input.engineId);
-    const job = jobs.create('review', (signal, progress) =>
-      reviewGame(engine, input, game, signal, progress),
+    const job = jobs.create(
+      'review',
+      (signal, progress) => reviewGame(engine, input, game, signal, progress),
+      reviewTimeoutMs(game.positions.length),
     );
     return reply.code(202).send(job);
   });
@@ -256,6 +296,23 @@ export async function createApp(
     const selected = input.engineIds.map(lookupEngine);
     const job = jobs.create('benchmark', (signal, progress, id) =>
       runBenchmark(selected, input, signal, progress, id),
+    );
+    return reply.code(202).send(job);
+  });
+
+  app.post('/api/matches', costly, async (request, reply) => {
+    const input = matchSchema.parse(request.body);
+    const openings = input.openings.map(checkFen);
+    if (input.useBook && !book)
+      throw new AppError(409, 'No opening book is configured on the server.');
+    const a = lookupEngine(input.engineA);
+    const b = lookupEngine(input.engineB);
+    const budget = input.games * input.maxPlies * input.moveTimeMs;
+    const job = jobs.create(
+      'match',
+      (signal, progress, id) =>
+        runMatch({ a, b }, { ...input, openings }, signal, progress, id, book),
+      matchTimeoutMs(budget),
     );
     return reply.code(202).send(job);
   });

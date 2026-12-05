@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { closeSync, existsSync, openSync, readSync, type PathLike } from 'node:fs';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { closeSync, existsSync, openSync, readSync, statSync, type PathLike } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import type { EngineDescriptor } from '../shared/types.js';
@@ -40,6 +40,8 @@ function findBundledEngine(flavor: 'lite' | 'full'): string {
 export interface EngineConfig extends EngineDescriptor {
   command: string;
   args: string[];
+  /** Server-owned Syzygy directory list, applied only to engines that advertise SyzygyPath. */
+  tablebasePath?: string;
 }
 
 const engineConfigSchema = z
@@ -138,6 +140,40 @@ export interface ServerConfig {
   frameAncestors: string;
   apiToken?: string;
   staticRoot: string;
+  polyglotBookPath?: string;
+  tablebasePath?: string;
+}
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+/**
+ * Refuses to expose an unauthenticated engine service beyond loopback unless the
+ * operator explicitly acknowledges the risk. Containers acknowledge it in their
+ * image, because their host publish address is the real boundary.
+ */
+export function assertListenAllowed(
+  config: Pick<ServerConfig, 'host' | 'apiToken'>,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  if (LOOPBACK_HOSTS.has(config.host.toLowerCase()) || config.apiToken) return;
+  if (env.OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE === '1') return;
+  throw new Error(
+    `Refusing to listen on ${config.host} without OPENCHESSLAB_API_TOKEN. Set a token, bind to 127.0.0.1, or set OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE=1 to acknowledge the risk.`,
+  );
+}
+
+function absoluteExistingPath(value: string, kind: 'file' | 'directory', label: string): string {
+  if (/[\r\n\0]/.test(value) || value.length > 512 || !isAbsolute(value))
+    throw new Error(`${label} must be an absolute path without line breaks.`);
+  let stats;
+  try {
+    stats = statSync(value);
+  } catch {
+    throw new Error(`${label} does not exist: ${value}`);
+  }
+  if (kind === 'file' ? !stats.isFile() : !stats.isDirectory())
+    throw new Error(`${label} must be a ${kind}.`);
+  return value;
 }
 
 export function loadConfig(): ServerConfig {
@@ -164,7 +200,17 @@ export function loadConfig(): ServerConfig {
       'FRAME_ANCESTORS must contain self, none, or space-separated HTTPS origins in CSP syntax.',
     );
   }
+  const book = process.env.POLYGLOT_BOOK?.trim();
+  const tablebases = process.env.SYZYGY_PATH?.trim();
   return {
+    polyglotBookPath: book ? absoluteExistingPath(book, 'file', 'POLYGLOT_BOOK') : undefined,
+    tablebasePath: tablebases
+      ? tablebases
+          .split(delimiter)
+          .filter(Boolean)
+          .map((entry) => absoluteExistingPath(entry, 'directory', 'SYZYGY_PATH'))
+          .join(delimiter)
+      : undefined,
     host: z
       .string()
       .trim()

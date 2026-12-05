@@ -54,10 +54,11 @@ The Dockerfile builds the frontend and backend and runs as the unprivileged `nod
 ```bash
 docker build -t openchesslab:local .
 docker run --rm --init -p 127.0.0.1:3001:3001 \
+  -e OPENCHESSLAB_API_TOKEN=replace-with-a-long-random-secret \
   --memory=2g --cpus=2 openchesslab:local
 ```
 
-Do not publish the container port on all host interfaces without authentication, TLS, and network controls. Set engine settings to fit the container's resource limits.
+The image listens on all interfaces inside the container, so it refuses to start without `OPENCHESSLAB_API_TOKEN`. Publish the port to `127.0.0.1` as shown, or add TLS and network controls before publishing it wider. Set engine settings to fit the container's resource limits.
 
 ## Native Packages
 
@@ -80,12 +81,18 @@ cd android && ./gradlew :app:assembleDebug
 
 The APK lands in `android/app/build/outputs/apk/debug/`.
 
-**Desktop executable (Windows):** the same workflow builds
-`OpenChessLab.exe` with Node's Single Executable Application support and
-smoke-tests it with a real search. Double-click it: the loopback service
-starts and the workspace opens in the default browser. Close the console
-window to stop the service. Searches spawn engine scripts with
+**Desktop executables (Windows, macOS, Linux):** the same workflow builds a
+standalone binary with Node's Single Executable Application support and
+smoke-tests it with a real search. Windows produces `OpenChessLab.exe`;
+macOS (Apple silicon) and Linux (x64) produce `OpenChessLab` in a folder with
+its client and engine files. Start it: the loopback service starts and the
+workspace opens in the default browser. Close the console window or press
+Ctrl+C to stop the service. Searches spawn engine scripts with
 `OPENCHESSLAB_NODE` when set, else the launched runtime.
+
+The macOS build is ad-hoc signed, not notarized, so Gatekeeper asks for
+confirmation the first time it runs. The release archives carry SHA-256
+checksums.
 
 To build locally on the target OS:
 
@@ -93,11 +100,12 @@ To build locally on the target OS:
 npm ci
 npm run build
 node scripts/build-desktop.mjs
-node scripts/smoke-desktop.mjs dist/desktop/OpenChessLab.exe
+node scripts/smoke-desktop.mjs dist/desktop/OpenChessLab.exe   # Windows
+node scripts/smoke-desktop.mjs dist/desktop/OpenChessLab       # macOS or Linux
 ```
 
 The binary and its `.sha256` sidecar land in `dist/desktop/`. Cross-OS
-builds are not supported: build the `.exe` on Windows.
+builds are not supported: build each executable on its own operating system.
 
 ## Troubleshooting
 

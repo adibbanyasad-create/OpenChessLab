@@ -98,8 +98,11 @@ jobs:
         with:
           node-version: 24
       - run: docker build -t openchesslab:test .
-      - run: docker run --detach --init --name openchesslab-test --memory=2g --cpus=2 -p 127.0.0.1:4180:3001 openchesslab:test
-      - run: node scripts/smoke-http.mjs http://127.0.0.1:4180
+      - run: docker run --detach --init --name openchesslab-test --memory=2g --cpus=2 -e OPENCHESSLAB_API_TOKEN=ci-smoke-token-${{ github.run_id }} -p 127.0.0.1:4180:3001 openchesslab:test
+      - name: Smoke-test the container with its token
+        env:
+          OPENCHESSLAB_API_TOKEN: ci-smoke-token-${{ github.run_id }}
+        run: node scripts/smoke-http.mjs http://127.0.0.1:4180
       - name: Container logs
         if: failure()
         run: docker logs openchesslab-test
