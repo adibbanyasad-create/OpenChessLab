@@ -13,7 +13,8 @@ test('reads a PGN with variations and shows the tree, NAG, and comment', async (
   const tree = page.getByRole('tree', { name: 'Variation tree' });
   await expect(tree.getByRole('button', { name: /^c5/ })).toBeVisible();
   await expect(tree.getByRole('button', { name: /^Nf3/ }).first()).toBeVisible();
-  await expect(page.getByText('Classical development.')).toBeVisible();
+  // Scoped to the tree: the PGN textarea also contains this text.
+  await expect(tree.getByText('Classical development.', { exact: true })).toBeVisible();
   await expect(page.getByText('No opening book is configured')).toBeVisible();
 });
 
@@ -28,7 +29,7 @@ test('reports an illegal move in the study before saving it into the tree', asyn
 test('runs a short engine gauntlet and reports the record and Elo interval', async ({ page }) => {
   await page.getByRole('button', { name: 'Engine gauntlet' }).click();
   await expect(page.getByRole('heading', { name: 'Engine gauntlet' })).toBeVisible();
-  await page.getByLabel('Games').fill('2');
+  await page.getByLabel('Games', { exact: true }).fill('2');
   await page.getByLabel('Move time (ms)').fill('20');
   await page.getByLabel('Max plies per game').fill('20');
   await page.getByRole('button', { name: 'Start match' }).click();

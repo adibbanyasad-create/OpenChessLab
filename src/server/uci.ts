@@ -419,10 +419,12 @@ export class UciEngine {
     // Clamp at the point of use: the timer and the UCI command both take this bounded value.
     const budgetMs = Math.min(Math.max(Math.trunc(moveTimeMs), 1), LIMITS.matchMoveTimeMaxMs);
     this.send(`position fen ${chess.fen()}`);
+    // The response wait uses a server-owned constant, not the request value: the engine is told
+    // the bounded move time, and it is stopped if it overruns the largest allowed move time.
     const best = await this.waitFor(
       (line) => line.startsWith('bestmove '),
       `go movetime ${budgetMs}`,
-      budgetMs + 5_000,
+      LIMITS.matchMoveTimeMaxMs + 5_000,
       signal,
     );
     const move = best.split(/\s+/)[1] ?? '';

@@ -30,6 +30,7 @@ Meaningful changes are recorded here. Source publication and a tagged GitHub rel
 
 ### Changed
 
+- Match move waits use a server-owned limit: an engine that does not answer a `go movetime` request is stopped after the largest allowed move time plus five seconds. Short moves therefore wait longer before a hung engine is stopped (up to about ten seconds instead of about five).
 - Engine options passed in requests may not set `Threads`, `Hash`, `MultiPV`, or `SyzygyPath`. Those are managed by the server and are ignored with a warning.
 
 ### Migration
