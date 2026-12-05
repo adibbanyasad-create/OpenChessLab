@@ -11,8 +11,28 @@ import type {
 // useRemoteJob shape (job state, busy, error, stopped, run, cancel) so the
 // analysis view can swap engines without changing its data flow.
 
+// A worker that fails is replaced on the next search. Only repeated failures in a
+// row disable offline analysis for the session, so one transient error is not final.
+const MAX_CONSECUTIVE_FAILURES = 3;
+
+type OfflineMessage = OfflineProgress | OfflineDone | OfflineFailure;
+interface OfflineSubscriber {
+  onMessage: (message: OfflineMessage) => void;
+  onError: () => void;
+}
+
 let worker: Worker | null = null;
+let consecutiveFailures = 0;
 let workerFailed = false;
+const subscribers = new Set<OfflineSubscriber>();
+
+function recordFailure(): void {
+  consecutiveFailures++;
+  if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) workerFailed = true;
+  worker?.terminate();
+  worker = null;
+  for (const subscriber of subscribers) subscriber.onError();
+}
 
 function getWorker(): Worker | null {
   if (worker || workerFailed || typeof Worker === 'undefined') return worker;
@@ -22,7 +42,16 @@ function getWorker(): Worker | null {
     // its WASM URL from the worker's own location hash at import time.
     const url = new URL('./engine-worker.ts', import.meta.url);
     url.hash = `#${encodeURIComponent(new URL('/engine/stockfish-19-lite-single.wasm', url).href)},`;
-    worker = new Worker(url, { type: 'classic' });
+    const created = new Worker(url, { type: 'classic' });
+    created.addEventListener('message', (event: MessageEvent<OfflineMessage>) => {
+      if (worker !== created) return;
+      consecutiveFailures = 0;
+      for (const subscriber of subscribers) subscriber.onMessage(event.data);
+    });
+    created.addEventListener('error', () => {
+      if (worker === created) recordFailure();
+    });
+    worker = created;
     return worker;
   } catch {
     workerFailed = true;
@@ -44,43 +73,39 @@ export function useOfflineJob() {
   const sequence = useRef(0);
 
   useEffect(() => {
-    const instance = getWorker();
-    if (!instance) return;
-    const onMessage = (event: MessageEvent<OfflineProgress | OfflineDone | OfflineFailure>) => {
-      const message = event.data;
-      const live = current.current;
-      if (!live || !message || message.id !== live.id) return;
-      if (message.type === 'progress') setLines(message.lines);
-      else if (message.type === 'done') {
-        current.current = null;
-        setLines(message.result.lines);
-        setResult(message.result);
-        setBusy(false);
-        live.finish(message.result);
-      } else {
-        current.current = null;
-        setBusy(false);
-        if (message.message === 'Search stopped.' || message.message === 'Search superseded.') {
-          setStopped(true);
+    const subscriber: OfflineSubscriber = {
+      onMessage: (message) => {
+        const live = current.current;
+        if (!live || !message || message.id !== live.id) return;
+        if (message.type === 'progress') setLines(message.lines);
+        else if (message.type === 'done') {
+          current.current = null;
+          setLines(message.result.lines);
+          setResult(message.result);
+          setBusy(false);
+          live.finish(message.result);
         } else {
-          setError(message.message);
+          current.current = null;
+          setBusy(false);
+          if (message.message === 'Search stopped.' || message.message === 'Search superseded.') {
+            setStopped(true);
+          } else {
+            setError(message.message);
+          }
+          live.finish(undefined);
         }
-        live.finish(undefined);
-      }
+      },
+      onError: () => {
+        const live = current.current;
+        current.current = null;
+        setBusy(false);
+        setError('The offline engine stopped unexpectedly. Run the analysis again.');
+        live?.finish(undefined);
+      },
     };
-    const onError = () => {
-      workerFailed = true;
-      const live = current.current;
-      current.current = null;
-      setBusy(false);
-      setError('The offline engine failed to start on this device.');
-      live?.finish(undefined);
-    };
-    instance.addEventListener('message', onMessage);
-    instance.addEventListener('error', onError);
+    subscribers.add(subscriber);
     return () => {
-      instance.removeEventListener('message', onMessage);
-      instance.removeEventListener('error', onError);
+      subscribers.delete(subscriber);
     };
   }, []);
 
@@ -91,7 +116,7 @@ export function useOfflineJob() {
     setBusy(false);
     setStopped(true);
     if (live) {
-      getWorker()?.postMessage({ id: live.id, type: 'stop' });
+      worker?.postMessage({ id: live.id, type: 'stop' });
       live.finish(undefined);
     }
   }, []);
@@ -145,7 +170,7 @@ export function useOfflineJob() {
       const live = current.current;
       current.current = null;
       if (live) {
-        getWorker()?.postMessage({ id: live.id, type: 'stop' });
+        worker?.postMessage({ id: live.id, type: 'stop' });
         live.finish(undefined);
       }
     },

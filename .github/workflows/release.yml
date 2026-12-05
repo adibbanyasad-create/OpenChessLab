@@ -75,6 +75,20 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
+      - name: Require release signing secrets
+        env:
+          OPENCHESSLAB_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_PATH }}
+          OPENCHESSLAB_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          OPENCHESSLAB_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          OPENCHESSLAB_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Without these the Gradle build falls back to the debug key. Refuse to publish that.
+          for name in OPENCHESSLAB_KEYSTORE_PATH OPENCHESSLAB_KEYSTORE_PASSWORD OPENCHESSLAB_KEY_ALIAS OPENCHESSLAB_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "Release signing secret for $name is missing; refusing to build a debug-signed APK."
+              exit 1
+            fi
+          done
       - name: Assemble release APK
         working-directory: android
         env:
@@ -83,6 +97,15 @@ jobs:
           OPENCHESSLAB_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           OPENCHESSLAB_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      - name: Verify the APK is not debug-signed
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | tee apk-cert.txt
+          if grep -q 'CN=Android Debug' apk-cert.txt; then
+            echo 'The release APK is signed with the debug key.'
+            exit 1
+          fi
       - name: Attach APK to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -93,6 +116,74 @@ jobs:
           cp "$APK" "$NAME"
           sha256sum "$NAME" | tee "$NAME.sha256"
           gh release upload "$GITHUB_REF_NAME" "$NAME" "$NAME.sha256" --clobber
+
+  desktop-linux:
+    name: Release desktop (Linux x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [release]
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: node scripts/verify-release.mjs
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/build-desktop.mjs
+      - name: Smoke-test the executable
+        run: node scripts/smoke-desktop.mjs dist/desktop/OpenChessLab 3210
+      - name: Attach desktop archive to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME="OpenChessLab-${{ github.ref_name }}-linux-x64"
+          rm -rf "$NAME" && cp -R dist/desktop "$NAME"
+          tar -czf "$NAME.tar.gz" "$NAME"
+          sha256sum "$NAME.tar.gz" | tee "$NAME.tar.gz.sha256"
+          gh release upload "${{ github.ref_name }}" "$NAME.tar.gz" "$NAME.tar.gz.sha256" --clobber
+
+  desktop-macos:
+    name: Release desktop (macOS, Apple silicon)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    needs: [release]
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: node scripts/verify-release.mjs
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/build-desktop.mjs
+      - name: Smoke-test the executable
+        run: node scripts/smoke-desktop.mjs dist/desktop/OpenChessLab 3210
+      - name: Attach desktop archive to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME="OpenChessLab-${{ github.ref_name }}-macos-arm64"
+          rm -rf "$NAME" && cp -R dist/desktop "$NAME"
+          tar -czf "$NAME.tar.gz" "$NAME"
+          sha256sum "$NAME.tar.gz" | tee "$NAME.tar.gz.sha256"
+          gh release upload "${{ github.ref_name }}" "$NAME.tar.gz" "$NAME.tar.gz.sha256" --clobber
 
   desktop:
     name: Release EXE

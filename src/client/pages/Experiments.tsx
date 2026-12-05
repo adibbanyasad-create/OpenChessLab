@@ -26,6 +26,7 @@ import { useRemoteJob } from '../useRemoteJob';
 import { downloadFile } from '../api';
 import { compact } from '../components/EnginePanel';
 import { Modal } from '../components/Modal';
+import { DivergencePanel } from '../components/DivergencePanel';
 import { clearBenchmarkHistory, readBenchmarkHistory, saveBenchmarkRun } from '../benchmarkHistory';
 
 export function Experiments({
@@ -473,6 +474,15 @@ export function Experiments({
               <div className="agreement-empty">
                 Run an experiment to measure how closely engines agree.
               </div>
+            )}
+            {result && (
+              <>
+                <div className="card-heading divergence-heading">
+                  <h3>Candidate-move divergence</h3>
+                  <span className="subtle-tag">Board overlay</span>
+                </div>
+                <DivergencePanel rows={result.rows} />
+              </>
             )}
           </section>
           <section className="card experiment-guide">

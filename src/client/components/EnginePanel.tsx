@@ -62,13 +62,15 @@ export function EnginePanel({
   const first = lines[0];
   const scoreText = formatScore(first?.score);
   const scoreRef = useRef<HTMLElement>(null);
+  const hasLine = first !== undefined;
+  // Replay the tick when the displayed score changes, not on every new line object.
   useEffect(() => {
     const node = scoreRef.current;
-    if (!node || !first) return;
+    if (!node || !hasLine) return;
     node.classList.remove('score-tick');
     void node.offsetWidth;
     node.classList.add('score-tick');
-  }, [scoreText]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scoreText, hasLine]);
   return (
     <section className="card engine-card" aria-label="Engine analysis">
       <div className="card-heading">

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { pvToSan, validPosition } from '../shared/chess.js';
+import { LIMITS } from '../shared/limits.js';
 import type {
   AnalysisResult,
   EngineLine,
@@ -32,6 +33,9 @@ interface Waiter {
 type UciInfo = Partial<Omit<EngineLine, 'san'>> & { multiPv: number };
 
 const MAX_OPTION_TEXT = 256;
+// Options the server controls: hash and thread counts are measured settings, and
+// SyzygyPath decides which files the engine reads.
+const RESERVED_OPTIONS = new Set(['threads', 'hash', 'multipv', 'syzygypath']);
 
 function boundedInteger(
   raw: string | undefined,
@@ -255,6 +259,10 @@ export class UciEngine {
     timeoutMs: number,
     signal: AbortSignal,
   ): Promise<string> {
+    // Bound the timer at its only sink: an unbounded or non-finite duration must not reach setTimeout.
+    const bounded = Number.isFinite(timeoutMs)
+      ? Math.min(Math.max(timeoutMs, 1), LIMITS.jobTimeoutMs)
+      : LIMITS.probeTimeoutMs;
     return new Promise((resolve, reject) => {
       if (signal.aborted) {
         reject(signal.reason);
@@ -289,7 +297,7 @@ export class UciEngine {
           waiter.reject(
             new EngineError('Engine response timed out. The process has been stopped.'),
           ),
-        timeoutMs,
+        bounded,
       );
       this.waiters.add(waiter);
       signal.addEventListener('abort', onAbort, { once: true });
@@ -365,7 +373,11 @@ export class UciEngine {
       this.effectiveOptions[name] = value;
     }
     for (const [name, value] of Object.entries(settings.options ?? {})) {
-      if (['threads', 'hash', 'multipv'].includes(name.toLowerCase())) continue;
+      // Settings the server owns are never overridden by request options.
+      if (RESERVED_OPTIONS.has(name.toLowerCase())) {
+        this.warnings.push(`${name} is managed by the server and was ignored.`);
+        continue;
+      }
       const advertised = this.advertisedOptions.get(name.toLowerCase());
       if (!advertised) {
         this.warnings.push(`${name} is not advertised by this engine; it was ignored.`);
@@ -381,7 +393,44 @@ export class UciEngine {
         this.effectiveOptions[advertised.name] = validated.value;
       else this.warnings.push(`${advertised.name} was set to a custom engine value.`);
     }
+    if (this.config.tablebasePath) {
+      const tablebase = this.advertisedOptions.get('syzygypath');
+      if (tablebase && tablebase.option.type === 'string') {
+        this.send(`setoption name ${tablebase.name} value ${this.config.tablebasePath}`);
+      } else {
+        this.warnings.push('This engine does not advertise SyzygyPath; tablebases are not used.');
+      }
+    }
     await this.waitFor((line) => line === 'readyok', 'isready', 15_000, signal);
+  }
+
+  /** Clears engine state between independent games (used by matches). */
+  async newGame(signal: AbortSignal): Promise<void> {
+    this.send('ucinewgame');
+    await this.waitFor((line) => line === 'readyok', 'isready', 5_000, signal);
+  }
+
+  /** Searches for a fixed time and returns the legal move the engine chose. */
+  async bestMove(fen: string, signal: AbortSignal, moveTimeMs: number): Promise<string> {
+    signal.throwIfAborted();
+    if (!this.settings) throw new EngineError('Start the engine before searching.');
+    const chess = validPosition(fen);
+    if (!Number.isFinite(moveTimeMs)) throw new EngineError('Move time must be a number.');
+    // Clamp at the point of use: the timer and the UCI command both take this bounded value.
+    const budgetMs = Math.min(Math.max(Math.trunc(moveTimeMs), 1), LIMITS.matchMoveTimeMaxMs);
+    this.send(`position fen ${chess.fen()}`);
+    const best = await this.waitFor(
+      (line) => line.startsWith('bestmove '),
+      `go movetime ${budgetMs}`,
+      budgetMs + 5_000,
+      signal,
+    );
+    const move = best.split(/\s+/)[1] ?? '';
+    const legal = chess
+      .moves({ verbose: true })
+      .some((candidate) => candidate.from + candidate.to + (candidate.promotion ?? '') === move);
+    if (!legal) throw new EngineError('Engine returned an illegal move.');
+    return move;
   }
 
   capabilities(): { name: string; options: UciOption[]; warnings: string[] } {

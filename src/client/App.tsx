@@ -12,6 +12,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
+  GitBranch,
+  Swords,
   BookOpen,
   Check,
   ChevronRight,
@@ -77,17 +79,41 @@ import { Modal } from './components/Modal';
 const Experiments = lazy(() =>
   import('./pages/Experiments').then((page) => ({ default: page.Experiments })),
 );
+const Study = lazy(() => import('./pages/Study').then((page) => ({ default: page.Study })));
+const Gauntlet = lazy(() =>
+  import('./pages/Gauntlet').then((page) => ({ default: page.Gauntlet })),
+);
 const Documentation = lazy(() =>
   import('./pages/Documentation').then((page) => ({ default: page.Documentation })),
 );
 
-type View = 'analysis' | 'compare' | 'benchmark' | 'docs';
+type View = 'analysis' | 'compare' | 'benchmark' | 'study' | 'gauntlet' | 'docs';
 type Dialog = 'import' | 'fen' | 'shortcuts' | 'connection' | 'game' | 'new' | 'engine' | null;
 const navigation = [
   { id: 'analysis', label: 'Analysis board', icon: LayoutGrid },
   { id: 'compare', label: 'Engine arena', icon: GitCompareArrows },
   { id: 'benchmark', label: 'Benchmarks', icon: BarChart3 },
+  { id: 'gauntlet', label: 'Engine gauntlet', icon: Swords },
+  { id: 'study', label: 'Variation study', icon: GitBranch },
 ] as const;
+
+const shortLabel: Record<View, string> = {
+  analysis: 'Analysis',
+  compare: 'Engines',
+  benchmark: 'Benchmarks',
+  gauntlet: 'Gauntlet',
+  study: 'Study',
+  docs: 'Docs',
+};
+
+const topbarLabel: Record<View, string> = {
+  analysis: 'Analysis',
+  compare: 'Engine arena',
+  benchmark: 'Benchmarks',
+  gauntlet: 'Engine gauntlet',
+  study: 'Variation study',
+  docs: 'Documentation',
+};
 
 function restoredWorkspace(): { game: GameData; ply: number } {
   try {
@@ -691,15 +717,7 @@ export function App() {
             </span>
             <span>Workspace</span>
             <ChevronRight size={12} />
-            <strong>
-              {view === 'analysis'
-                ? 'Analysis'
-                : view === 'compare'
-                  ? 'Engine arena'
-                  : view === 'benchmark'
-                    ? 'Benchmarks'
-                    : 'Documentation'}
-            </strong>
+            <strong>{topbarLabel[view]}</strong>
           </div>
           <div className="topbar-right">
             <button
@@ -1154,6 +1172,10 @@ export function App() {
               </>
             ) : view === 'docs' ? (
               <Documentation selected={doc} onSelect={setDoc} />
+            ) : view === 'study' ? (
+              <Study />
+            ) : view === 'gauntlet' ? (
+              <Gauntlet engines={engines} />
             ) : (
               <Experiments
                 key={view}
@@ -1182,9 +1204,7 @@ export function App() {
             aria-label={label}
           >
             <Icon size={20} />
-            <span>
-              {id === 'analysis' ? 'Analysis' : id === 'compare' ? 'Engines' : 'Benchmarks'}
-            </span>
+            <span>{shortLabel[id]}</span>
           </button>
         ))}
         <button

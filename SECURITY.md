@@ -15,7 +15,7 @@ Include affected versions, the trust boundary involved, expected/actual behavior
 ## Deployment Boundary
 
 - The production server binds to loopback by default. The development Vite server binds to all interfaces for workspace previews and should run only on trusted networks.
-- For remote private access, use HTTPS, an explicit host allowlist, a strong `OPENCHESSLAB_API_TOKEN`, firewall/access controls, and OS/container CPU/RAM limits.
+- For remote private access, use HTTPS, an explicit host allowlist, a strong `OPENCHESSLAB_API_TOKEN`, firewall/access controls, and OS/container CPU/RAM limits. The server refuses to listen on a non-loopback host without a token unless `OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE=1` is set; do not set that flag on a reachable network.
 - Do not expose the unauthenticated API to the internet. Host/origin checks are defense in depth, not user authentication.
 - Tokens gate the whole server, not individual users or jobs. There is no multi-user authorization, tenant isolation, encrypted database, or session-account system.
 - The configured UCI engines are trusted executables. They run with the server user's OS privileges and are not contained by a sandbox. Do not install untrusted engines.
@@ -48,6 +48,6 @@ Server access logs include method, route, request ID, and connection metadata. A
 
 ## Remaining Risks
 
-Resource settings are not strict process-level quotas. An engine can allocate beyond requested hash, consume CPU, spawn its own children, or access files. Host-level sandboxing and resource limits are the operator's responsibility. A five-minute job may still perform substantial computation. A shared API token is not suitable for mutually untrusted users.
+Resource settings are not strict process-level quotas. An engine can allocate beyond requested hash, consume CPU, spawn its own children, or access files. Host-level sandboxing and resource limits are the operator's responsibility. Jobs have deadlines: five minutes for analysis and benchmarks, a deadline that grows with the number of positions for reviews (about nine minutes for a 200-ply game), and a deadline that follows the engine-time budget for matches (at most two hours of engine time). A job within its deadline may still perform substantial computation. A shared API token is not suitable for mutually untrusted users.
 
 Dependency audits only identify known registry advisories. Passing them and automated tests does not prove the absence of vulnerabilities. Keep Node, dependencies, browsers, and engine binaries updated, and review changes before redeployment.

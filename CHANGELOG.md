@@ -2,6 +2,42 @@
 
 Meaningful changes are recorded here. Source publication and a tagged GitHub release are separate events; no release or deployment is implied by a version heading alone.
 
+## Unreleased
+
+### Added
+
+- Variation study: read PGN with branches, NAG symbols, and brace comments, navigate the tree, add legal moves as new branches, and export PGN (`POST /api/variations/parse`).
+- Engine gauntlet: head-to-head matches with alternating colours, optional opening FENs, an Elo estimate with a 95% interval, and an optional SPRT stopping rule (`POST /api/matches`, job kind `match`).
+- Opening books: Polyglot `.bin` books configured with `POLYGLOT_BOOK` serve moves through `GET /api/book`, show in the study view, and can start match games.
+- Syzygy tablebases: `SYZYGY_PATH` is passed as `SyzygyPath` to engines that advertise it, and a warning explains when an engine does not.
+- Candidate-move divergence: benchmark results list positions where engines choose different moves or disagree on score, with a board overlay of up to three engines' choices.
+- macOS (Apple silicon) and Linux (x64) desktop executables in CI and in release drafts, alongside the Windows executable.
+
+### Fixed
+
+- The Content Security Policy now allows browser requests to Chess.com and Lichess for online import (`connect-src`). Confirm the import in a real browser; the policy header is covered by an integration test.
+- Long reviews are no longer cut off by the five-minute job limit. The job deadline grows with the number of positions (`reviewTimeoutMs`).
+- The engine options probe runs through the same job manager, so it respects the two-engine limit and benchmark isolation, and returns 502 on failure.
+- Review warnings from engines are reported instead of an always-empty list, deduplicated and capped at 50.
+- Benchmark history: unreadable or newer-format stored data is kept under `ocl-benchmarks-v1-unreadable` before the next save, instead of being overwritten.
+- The offline engine recovers from a single worker failure; it is disabled only after three consecutive failures.
+- Online sync reports an error when every archive fails, and keeps partial results when only some fail.
+- Benchmark comparisons count missing scores instead of hard-coding zero, and an engine that returns no principal variation produces a clear error.
+- Client logic in benchmark history, offline engine, online sync, and the API helper is included in test coverage.
+- The Android release build refuses to run without signing secrets and verifies the APK is not debug-signed.
+- The server refuses to listen on a non-loopback address without an API token unless `OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE=1` is set.
+- Hardened the new PGN reader against quadratic and backtracking input (adversarial inputs at 200 KB finish in tens of milliseconds), stored PGN header names as plain data, and bounded engine move time at the point of use. `GET /api/book` and `POST /api/variations/parse` have their own rate limit of 120 requests per minute.
+
+### Changed
+
+- Engine options passed in requests may not set `Threads`, `Hash`, `MultiPV`, or `SyzygyPath`. Those are managed by the server and are ignored with a warning.
+
+### Migration
+
+- The container image no longer sets `OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE`. Start it with `-e OPENCHESSLAB_API_TOKEN=...`, as documented in the installation guide.
+- Job kinds now include `match`. Clients that switch on the job kind should handle it.
+- Benchmark rows and comparisons keep their shape; `missingScoreCount` is now computed, not fixed at zero.
+
 ## 0.7.0 - 2026-11-27
 
 ### Added

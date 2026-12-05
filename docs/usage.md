@@ -70,6 +70,18 @@ Use the notation panel's review-export button to download a CSV of plies, evalua
 
 Shortcuts do not intercept typing inside inputs or any open dialog, including promotion and history confirmation. Board focus is retained across keyboard moves and flips. The board, controls, imports, and promotion choices are keyboard reachable.
 
+## Study Variations
+
+Open **Variation study**, paste PGN that contains branches, and read it. The tree lists every line with its NAG symbols and comments. Select any move to see the position on the board. Add a move from the selected position to create a new branch; an illegal move is refused with an explanation. Export the study as PGN with the **Export PGN** button. The tree is kept only for the current page session, so export it to keep it.
+
+When the server has an opening book configured, the **Opening book** panel lists its moves for the selected position. Without a book, the panel says so.
+
+## Run an Engine Gauntlet
+
+Open **Engine gauntlet** to play two engines against each other. Games alternate colours, so neither side gets a built-in advantage. Set the number of games, the time per move, and the maximum plies. Optional opening positions can be entered one FEN per line. The result shows the score, an Elo estimate for engine A over engine B with its 95% interval, and each game's ending.
+
+To stop as soon as the result is clear, enable **Stop with SPRT** and set the Elo gain you want to detect (H1) and the gain you want to rule out (H0). A decision of `continue` means more games are needed.
+
 ## Keep Experiment Records
 
 Completed comparisons and benchmarks are saved in this browser when storage is available, up to 20 runs and 1 MB. The run selector restores them across navigation and reload. Recorded engine names, dates, settings, and available application versions remain attached to the original run; changing the currently installed engine does not relabel old results.

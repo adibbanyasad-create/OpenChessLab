@@ -4643,3 +4643,167 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+
+/* Study, gauntlet, and divergence pages */
+.study-page,
+.gauntlet-page {
+  display: grid;
+  gap: 18px;
+  padding: 18px;
+}
+.study-input,
+.gauntlet-form,
+.study-add {
+  display: grid;
+  gap: 12px;
+  padding: 12px 18px 18px;
+}
+.gauntlet-form {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.gauntlet-form label,
+.study-input label,
+.study-add label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.gauntlet-form textarea,
+.study-input textarea,
+.gauntlet-form select,
+.gauntlet-form input,
+.study-add input {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+.gauntlet-wide {
+  grid-column: 1 / -1;
+}
+.checkbox-line {
+  flex-direction: row;
+  align-items: center;
+}
+.gauntlet-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 18px 18px;
+  flex-wrap: wrap;
+}
+.gauntlet-summary {
+  padding: 4px 18px 12px;
+  display: grid;
+  gap: 6px;
+}
+.form-error {
+  margin: 0 18px 12px;
+  color: #9b2c2c;
+}
+.study-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 420px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+.study-board {
+  padding: 12px;
+}
+.study-mainline {
+  padding: 0 18px;
+  line-height: 1.7;
+}
+.study-tree {
+  padding: 8px 18px;
+  display: grid;
+  gap: 4px;
+  max-height: 360px;
+  overflow: auto;
+}
+.study-move {
+  font: inherit;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.study-move.active {
+  background: var(--green-soft);
+  border-color: var(--green);
+  font-weight: 600;
+}
+.study-comment {
+  display: block;
+  margin: 2px 0 2px 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.study-add {
+  grid-template-columns: 1fr auto;
+  align-items: end;
+}
+.book-table {
+  width: calc(100% - 36px);
+  margin: 0 18px 18px;
+  border-collapse: collapse;
+}
+.book-table th,
+.book-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.divergence-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 380px) 1fr;
+  gap: 18px;
+  padding: 8px 18px 18px;
+  align-items: start;
+}
+.divergence-legend {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--green);
+}
+.legend-dot.channel-1 {
+  background: #c0812b;
+}
+.legend-dot.channel-2 {
+  background: #7b4fb0;
+}
+.divergence-candidates {
+  padding-left: 18px;
+  line-height: 1.8;
+}
+.divergence-select {
+  display: grid;
+  gap: 6px;
+  padding: 0 18px 18px;
+  color: var(--muted);
+}
+.divergence-heading {
+  padding-top: 8px;
+}
+@media (max-width: 760px) {
+  .study-grid,
+  .divergence-grid {
+    grid-template-columns: 1fr;
+  }
+}

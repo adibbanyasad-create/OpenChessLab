@@ -9,12 +9,19 @@ type Task = (
   id: string,
 ) => Promise<JobResult>;
 
+// Short internal engine work (for example, option discovery) shares the same
+// admission rules as jobs but is not exposed as a job record.
+type ActiveKind = JobKind | 'probe';
+
+interface ActiveEntry {
+  controller: AbortController;
+  kind: ActiveKind;
+  done: Promise<void>;
+}
+
 export class JobManager {
   private jobs = new Map<string, Job>();
-  private active = new Map<
-    string,
-    { controller: AbortController; kind: JobKind; done: Promise<void> }
-  >();
+  private active = new Map<string, ActiveEntry>();
 
   constructor(private readonly reportError: (error: unknown) => void = () => undefined) {}
 
@@ -34,23 +41,52 @@ export class JobManager {
     }
   }
 
-  create(kind: JobKind, task: Task): Job {
+  /** Enforces the two-slot limit and benchmark isolation in both directions. */
+  private admit(kind: ActiveKind): void {
     this.prune(true);
     if (this.active.size >= 2)
       throw new AppError(
         429,
         'Both engine slots are busy. Stop a running job or try again shortly.',
       );
-    if (
-      (kind === 'benchmark' && this.active.size > 0) ||
-      [...this.active.values()].some((job) => job.kind === 'benchmark')
-    ) {
+    const benchmarkRunning = [...this.active.values()].some((entry) => entry.kind === 'benchmark');
+    if ((kind === 'benchmark' && this.active.size > 0) || benchmarkRunning) {
       throw new AppError(
         409,
         'Benchmarks run in isolation. Wait for the current engine job to finish.',
       );
     }
+  }
+
+  /**
+   * Registers cancellable work with a hard deadline. The body must never throw:
+   * it records its own outcome, and the deadline only aborts the signal.
+   */
+  private track(
+    id: string,
+    kind: ActiveKind,
+    timeoutMs: number,
+    body: (signal: AbortSignal, timedOut: () => boolean) => Promise<void>,
+  ): void {
     const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort(
+        new EngineError(`Job exceeded its ${Math.round(timeoutMs / 1000)}-second safety limit.`),
+      );
+    }, timeoutMs);
+    const done = Promise.resolve()
+      .then(() => body(controller.signal, () => timedOut))
+      .finally(() => {
+        clearTimeout(timer);
+        this.active.delete(id);
+      });
+    this.active.set(id, { controller, kind, done });
+  }
+
+  create(kind: JobKind, task: Task, timeoutMs: number = LIMITS.jobTimeoutMs): Job {
+    this.admit(kind);
     const job: Job = {
       id: randomUUID(),
       kind,
@@ -59,26 +95,21 @@ export class JobManager {
       progress: { completed: 0, total: 1, message: 'Starting engine...' },
     };
     this.jobs.set(job.id, job);
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort(new EngineError('Job exceeded the five-minute safety limit.'));
-    }, LIMITS.jobTimeoutMs);
-    const done = Promise.resolve().then(async () => {
+    this.track(job.id, kind, timeoutMs, async (signal, timedOut) => {
       try {
         const result = await task(
-          controller.signal,
+          signal,
           (progress) => {
             if (job.status === 'running') job.progress = progress;
           },
           job.id,
         );
-        controller.signal.throwIfAborted();
+        signal.throwIfAborted();
         job.result = result;
         job.status = 'completed';
         job.progress = { ...job.progress, completed: job.progress.total, message: 'Complete' };
       } catch (error) {
-        if (controller.signal.aborted && !timedOut) job.status = 'cancelled';
+        if (signal.aborted && !timedOut()) job.status = 'cancelled';
         else {
           job.status = 'failed';
           job.error =
@@ -88,13 +119,35 @@ export class JobManager {
           this.reportError(error);
         }
       } finally {
-        clearTimeout(timer);
         job.finishedAt = new Date().toISOString();
-        this.active.delete(job.id);
       }
     });
-    this.active.set(job.id, { controller, kind, done });
     return job;
+  }
+
+  /**
+   * Runs short engine work under the same admission rules as jobs. Errors from
+   * the task propagate unchanged; admission failures are AppErrors thrown here.
+   */
+  async exclusive<T>(
+    task: (signal: AbortSignal) => Promise<T>,
+    timeoutMs = LIMITS.probeTimeoutMs,
+  ): Promise<T> {
+    this.admit('probe');
+    const id = randomUUID();
+    const box: { outcome?: { ok: true; value: T } | { ok: false; error: unknown } } = {};
+    this.track(id, 'probe', timeoutMs, async (signal) => {
+      try {
+        box.outcome = { ok: true, value: await task(signal) };
+      } catch (error) {
+        box.outcome = { ok: false, error };
+      }
+    });
+    await this.active.get(id)?.done;
+    const outcome = box.outcome;
+    if (!outcome) throw new EngineError('Engine work ended without a result.');
+    if (!outcome.ok) throw outcome.error;
+    return outcome.value;
   }
 
   get(id: string): Job {
