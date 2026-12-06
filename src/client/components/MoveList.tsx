@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -12,6 +12,7 @@ import {
   Target,
 } from 'lucide-react';
 import type { GameData, GameMove, ReviewResult } from '../../shared/types';
+import { reviewShareText } from '../../shared/reviewShare';
 import { LabelGlyph } from './LabelGlyph';
 
 export function MoveList({
@@ -205,6 +206,7 @@ export function MoveList({
       <div className="review-footer">
         {review?.summary && (
           <div className="review-report">
+            <ShareReviewButton review={review} />
             {review.summary.opening ? (
               <p className="review-opening">
                 {review.summary.opening.eco ? `${review.summary.opening.eco} ` : ''}
@@ -291,5 +293,34 @@ export function MoveList({
         </button>
       </div>
     </section>
+  );
+}
+
+function ShareReviewButton({ review }: { review: ReviewResult }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  return (
+    <div className="review-share">
+      <button
+        type="button"
+        className="button secondary small"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(reviewShareText(review));
+            setState('copied');
+          } catch {
+            setState('failed');
+          }
+        }}
+      >
+        Copy review summary
+      </button>
+      <span className="tiny muted" role="status">
+        {state === 'copied'
+          ? 'Copied as Markdown.'
+          : state === 'failed'
+            ? 'Clipboard unavailable. Export CSV or JSON instead.'
+            : ''}
+      </span>
+    </div>
   );
 }

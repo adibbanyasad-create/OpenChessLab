@@ -4795,3 +4795,11 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+.review-share {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

@@ -76,3 +76,25 @@ test('keeps blunder glyphs in place without shake or rotation', async ({ page })
     true,
   );
 });
+
+test('copies a review summary as Markdown that reports labels without inventing values', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await pauseAnalysis(page);
+  await importPgn(page, '1. f3 e5 2. g4 Qh4# 0-1');
+  await page.getByRole('button', { name: /Review this game/ }).click();
+  await expect(page.getByRole('button', { name: /Review again/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Copy review summary', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Copied as Markdown.' })).toBeVisible();
+
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain('**Game review** (OpenChessLab');
+  expect(copied).toContain('White:');
+  expect(copied).toContain('Black:');
+  expect(copied).toContain('1 brilliant');
+  expect(copied).toContain('heuristics');
+  expect(copied).not.toMatch(/undefined|NaN/);
+});

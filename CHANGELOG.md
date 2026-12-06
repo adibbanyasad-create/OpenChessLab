@@ -6,6 +6,8 @@ Meaningful changes are recorded here. Source publication and a tagged GitHub rel
 
 ### Added
 
+- Review summary can be copied as Markdown with a "Copy review summary" button. It reports unavailable values as unavailable and labels the result as heuristic.
+- `docs/good-first-issues.md` lists small starter tasks for new contributors, linked from CONTRIBUTING.
 - Variation study: read PGN with branches, NAG symbols, and brace comments, navigate the tree, add legal moves as new branches, and export PGN (`POST /api/variations/parse`).
 - Engine gauntlet: head-to-head matches with alternating colours, optional opening FENs, an Elo estimate with a 95% interval, and an optional SPRT stopping rule (`POST /api/matches`, job kind `match`).
 - Opening books: Polyglot `.bin` books configured with `POLYGLOT_BOOK` serve moves through `GET /api/book`, show in the study view, and can start match games.
