@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Activity, ArrowUpRight } from 'lucide-react';
 import { formatScore, scoreCp } from '../../shared/chess';
 import type { ReviewResult, Score } from '../../shared/types';
@@ -22,6 +23,10 @@ export function EvaluationChart({
   const width = 640,
     height = 112;
   const points = review?.scores ?? (current ? [{ ply, score: current }] : []);
+  const annotationByPly = useMemo(
+    () => new Map((review?.annotations ?? []).map((annotation) => [annotation.ply, annotation])),
+    [review],
+  );
   const x = (move: number) => 12 + (move / Math.max(1, total)) * (width - 24);
   const y = (score: Score) =>
     height / 2 - (Math.max(-600, Math.min(600, scoreCp(score))) / 600) * (height / 2 - 12);
@@ -87,7 +92,7 @@ export function EvaluationChart({
             </>
           )}
           {points.map((point) => {
-            const annotation = review?.annotations.find((candidate) => candidate.ply === point.ply);
+            const annotation = annotationByPly.get(point.ply);
             const marker =
               annotation && !annotation.uncertain
                 ? annotation.classification === 'blunder'

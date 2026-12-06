@@ -200,6 +200,19 @@ export interface ReviewClassificationInput {
   sacrifice?: boolean;
 }
 
+// Averages and accuracy cap each move's loss at this value. A mate score counts
+// as 10,000 cp, so without a cap one mate-distance swing would dominate a game's
+// average. Per-move losses in annotations are not capped.
+export const AVERAGE_LOSS_CAP_CP = 1000;
+
+// A position is decisive for a side when it has a forced mate for that side or
+// is more than 1.5 pawns better for it. Used to judge whether a sacrifice turns
+// a non-decisive position into a decisive one.
+export function isDecisiveFor(score: Score, color: 'w' | 'b'): boolean {
+  if (score.type === 'mate') return score.winner === color;
+  return (color === 'w' ? score.value : -score.value) > 150;
+}
+
 export function classifyMove(
   before: Score,
   after: Score,
@@ -212,27 +225,22 @@ export function classifyMove(
     0,
     Math.round((scoreCp(before) - scoreCp(after)) * (color === 'w' ? 1 : -1)),
   );
-  const mateDelivered =
-    after.type === 'mate' && after.winner === color && Math.abs(after.value) <= 1;
+  // Checkmate on the board after the move. A mate that merely threatens mate in
+  // one is not a checkmate and does not qualify.
+  const checkmateDelivered = after.type === 'mate' && after.value === 0 && after.winner === color;
   if (details.bookMove) return { classification: 'book', lossCp: 0, uncertain };
   if (playedBest) {
-    return {
-      classification: details.sacrifice || mateDelivered ? 'brilliant' : 'best',
-      lossCp: 0,
-      uncertain,
-    };
+    // The engine's own choice is brilliant only when it is a checkmate or a
+    // sacrifice that the caller established as a real material sacrifice.
+    const brilliant = !uncertain && (checkmateDelivered || details.sacrifice === true);
+    return { classification: brilliant ? 'brilliant' : 'best', lossCp: 0, uncertain };
   }
   if (uncertain) return { classification: 'good', lossCp: null, uncertain: true };
   if (details.mateOpportunityMissed && loss >= 100) {
     return { classification: 'miss', lossCp: loss, uncertain: false };
   }
-  if (mateDelivered && loss <= 50) {
-    return { classification: 'brilliant', lossCp: loss, uncertain: false };
-  }
-  if (loss === 0 && details.sacrifice) {
-    return { classification: 'great', lossCp: loss, uncertain: false };
-  }
-  if (loss > 0 && loss <= 15 && details.sacrifice) {
+  // A non-best sacrifice is brilliant only when it stays within 15 cp of the best move.
+  if (details.sacrifice && loss <= 15) {
     return { classification: 'brilliant', lossCp: loss, uncertain: false };
   }
   return {
@@ -248,9 +256,9 @@ export function classifyMove(
           : loss >= 70
             ? 'inaccuracy'
             : loss >= 25
-              ? 'excellent'
+              ? 'good'
               : loss >= 10
-                ? 'good'
+                ? 'excellent'
                 : 'great',
   };
 }

@@ -6,6 +6,8 @@ COPY . .
 RUN npm run build
 
 FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS runtime
+# The server refuses to listen on a non-loopback address without OPENCHESSLAB_API_TOKEN, so the
+# image must be started with a token (docker run -e OPENCHESSLAB_API_TOKEN=...).
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3001
 WORKDIR /app
 COPY package.json package-lock.json ./

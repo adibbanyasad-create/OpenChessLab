@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -12,6 +12,7 @@ import {
   Target,
 } from 'lucide-react';
 import type { GameData, GameMove, ReviewResult } from '../../shared/types';
+import { reviewShareText } from '../../shared/reviewShare';
 import { LabelGlyph } from './LabelGlyph';
 
 export function MoveList({
@@ -54,23 +55,36 @@ export function MoveList({
     grouped.set(number, group);
   }
 
-  const activeAnnotation = review?.annotations.find((candidate) => candidate.ply === ply);
-  const blunderCount =
-    review?.annotations.filter(
-      (a) =>
-        !a.uncertain && ['blunder', 'mistake', 'miss'].includes(a.classification) && a.bestMove,
-    ).length ?? 0;
+  // One lookup table per review instead of a linear scan per move per render.
+  const annotationByPly = useMemo(
+    () => new Map((review?.annotations ?? []).map((annotation) => [annotation.ply, annotation])),
+    [review],
+  );
+  const activeAnnotation = annotationByPly.get(ply);
+  const blunderCount = useMemo(
+    () =>
+      (review?.annotations ?? []).filter(
+        (a) =>
+          !a.uncertain && ['blunder', 'mistake', 'miss'].includes(a.classification) && a.bestMove,
+      ).length,
+    [review],
+  );
   useEffect(() => {
-    const parent = scroll.current;
-    const active = parent?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (parent && active) {
-      const top = active.offsetTop;
-      if (
-        top < parent.scrollTop ||
-        top + active.offsetHeight > parent.scrollTop + parent.clientHeight
-      )
-        parent.scrollTop = Math.max(0, top - parent.clientHeight / 2);
-    }
+    // Layout reads are deferred to the next frame so they do not force a
+    // synchronous reflow in the middle of the board update.
+    const frame = requestAnimationFrame(() => {
+      const parent = scroll.current;
+      const active = parent?.querySelector<HTMLElement>('[aria-current="step"]');
+      if (parent && active) {
+        const top = active.offsetTop;
+        if (
+          top < parent.scrollTop ||
+          top + active.offsetHeight > parent.scrollTop + parent.clientHeight
+        )
+          parent.scrollTop = Math.max(0, top - parent.clientHeight / 2);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [ply]);
   return (
     <section className="card notation-card">
@@ -127,9 +141,7 @@ export function MoveList({
               <span className="move-number">{number}.</span>
               {(['w', 'b'] as const).map((color) => {
                 const move = moves[color];
-                const annotation = review?.annotations.find(
-                  (candidate) => candidate.ply === move?.ply,
-                );
+                const annotation = move ? annotationByPly.get(move.ply) : undefined;
                 return move ? (
                   <button
                     className={`notation-move ${move.ply === ply ? 'current' : ''} ${annotation?.classification ?? ''}`}
@@ -194,6 +206,7 @@ export function MoveList({
       <div className="review-footer">
         {review?.summary && (
           <div className="review-report">
+            <ShareReviewButton review={review} />
             {review.summary.opening ? (
               <p className="review-opening">
                 {review.summary.opening.eco ? `${review.summary.opening.eco} ` : ''}
@@ -229,6 +242,7 @@ export function MoveList({
                 'great',
                 'best',
                 'excellent',
+                'good',
                 'book',
                 'inaccuracy',
                 'mistake',
@@ -243,7 +257,7 @@ export function MoveList({
                     (annotation) => !annotation.uncertain && annotation.classification === kind,
                   ).length
                 }{' '}
-                {kind === 'inaccuracy' ? 'inaccuracies' : `${kind}s`}
+                {kind === 'inaccuracy' ? 'inaccuracies' : kind === 'good' ? 'good' : `${kind}s`}
               </span>
             ))}
             {review.annotations.some((annotation) => annotation.uncertain) && (
@@ -266,10 +280,10 @@ export function MoveList({
             type="button"
             className="button secondary training-start-btn"
             onClick={onStartTraining}
-            title="Practice finding the best move for each mistake in this game"
+            title="Practice finding the best move for each blunder, mistake, or miss in this game"
           >
             <Target size={15} />
-            Practice {blunderCount} {blunderCount === 1 ? 'blunder' : 'blunders'}
+            Practice {blunderCount} {blunderCount === 1 ? 'error' : 'errors'}
           </button>
         )}
         <button className="button review-button" disabled={!game.moves.length} onClick={onReview}>
@@ -279,5 +293,34 @@ export function MoveList({
         </button>
       </div>
     </section>
+  );
+}
+
+function ShareReviewButton({ review }: { review: ReviewResult }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  return (
+    <div className="review-share">
+      <button
+        type="button"
+        className="button secondary small"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(reviewShareText(review));
+            setState('copied');
+          } catch {
+            setState('failed');
+          }
+        }}
+      >
+        Copy review summary
+      </button>
+      <span className="tiny muted" role="status">
+        {state === 'copied'
+          ? 'Copied as Markdown.'
+          : state === 'failed'
+            ? 'Clipboard unavailable. Export CSV or JSON instead.'
+            : ''}
+      </span>
+    </div>
   );
 }

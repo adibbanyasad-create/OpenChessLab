@@ -1,7 +1,9 @@
 import { createApp } from './app.js';
-import { loadConfig } from './config.js';
+import { assertListenAllowed, loadConfig } from './config.js';
 
 const config = loadConfig();
+// Checked before any socket opens, so a misconfigured remote listener never starts.
+assertListenAllowed(config);
 const app = await createApp({ config, logger: true });
 if (config.host !== '127.0.0.1' && config.host !== 'localhost' && !config.apiToken) {
   app.log.warn(
@@ -14,6 +16,7 @@ try {
   app.log.error(error);
   process.exitCode = 1;
   await app.close();
+  process.exit();
 }
 
 let shuttingDown = false;

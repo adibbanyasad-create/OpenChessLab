@@ -8,6 +8,8 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md), [architecture](docs/architecture
 
 Never open a public issue with secrets or details of a potentially exploitable security problem. Use private vulnerability reporting once enabled by the repository owner.
 
+New here? Start with the [good first issues](docs/good-first-issues.md) list: small tasks with clear done-states.
+
 ## Development Setup
 
 ```bash

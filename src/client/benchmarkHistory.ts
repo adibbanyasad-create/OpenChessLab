@@ -1,7 +1,11 @@
 import { z } from 'zod';
+import { LIMITS } from '../shared/limits';
 import type { BenchmarkResult } from '../shared/types';
 
 const KEY = 'ocl-benchmarks-v1';
+// Unreadable data (corruption, or a newer format this build does not know) is kept
+// here before the next save replaces the main key. It is never silently discarded.
+const UNREADABLE_KEY = 'ocl-benchmarks-v1-unreadable';
 const MAX_RUNS = 20;
 const MAX_BYTES = 1_000_000;
 const counter = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -33,9 +37,9 @@ const resultSchema: z.ZodType<BenchmarkResult> = z
     createdAt: z.iso.datetime({ offset: true }),
     settings: z
       .object({
-        depth: z.number().int().min(1).max(24),
-        threads: z.number().int().min(1).max(4),
-        hash: z.number().int().min(16).max(512),
+        depth: z.number().int().min(1).max(LIMITS.maxDepth),
+        threads: z.number().int().min(1).max(LIMITS.maxThreads),
+        hash: z.number().int().min(16).max(LIMITS.maxHash),
         multiPv: z.literal(1),
       })
       .strict(),
@@ -93,13 +97,27 @@ export interface BenchmarkHistory {
   runs: BenchmarkResult[];
   persistent: boolean;
   warning: string;
+  /** True when stored data existed but could not be read, so it must be preserved. */
+  unreadable?: boolean;
 }
 let current: BenchmarkHistory | undefined;
+let unreadableRaw: string | undefined;
 
 export function readBenchmarkHistory(): BenchmarkHistory {
   if (current) return current;
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(KEY);
+  } catch {
+    current = {
+      runs: [],
+      persistent: false,
+      warning:
+        'Saved history is unavailable or invalid. You can still run experiments and export their results.',
+    };
+    return current;
+  }
+  try {
     if (
       raw !== null &&
       (raw.length > MAX_BYTES || new TextEncoder().encode(raw).length > MAX_BYTES)
@@ -108,14 +126,29 @@ export function readBenchmarkHistory(): BenchmarkHistory {
     const runs = raw === null ? [] : historySchema.parse(JSON.parse(raw)).runs;
     current = { runs, persistent: true, warning: '' };
   } catch {
+    // Keep the unreadable value so the next save cannot silently destroy it.
+    unreadableRaw = raw ?? undefined;
     current = {
       runs: [],
       persistent: false,
       warning:
         'Saved history is unavailable or invalid. You can still run experiments and export their results.',
+      unreadable: raw !== null,
     };
   }
   return current;
+}
+
+/** Keeps unreadable stored data in a separate key before it is replaced. */
+function preserveUnreadable(): void {
+  if (unreadableRaw === undefined) return;
+  try {
+    if (localStorage.getItem(UNREADABLE_KEY) === null)
+      localStorage.setItem(UNREADABLE_KEY, unreadableRaw);
+    unreadableRaw = undefined;
+  } catch {
+    /* If the backup cannot be written, the save below proceeds and the warning explains it. */
+  }
 }
 
 export function saveBenchmarkRun(result: BenchmarkResult): BenchmarkHistory {
@@ -131,6 +164,7 @@ export function saveBenchmarkRun(result: BenchmarkResult): BenchmarkHistory {
     const serialized = JSON.stringify({ version: 1, runs });
     if (new TextEncoder().encode(serialized).length > MAX_BYTES)
       throw new Error('History is too large.');
+    preserveUnreadable();
     localStorage.setItem(KEY, serialized);
     current.persistent = true;
   } catch {
@@ -143,6 +177,7 @@ export function saveBenchmarkRun(result: BenchmarkResult): BenchmarkHistory {
 export function clearBenchmarkHistory(): BenchmarkHistory {
   try {
     localStorage.removeItem(KEY);
+    unreadableRaw = undefined;
     current = { runs: [], persistent: true, warning: '' };
   } catch {
     current = {

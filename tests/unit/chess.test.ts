@@ -124,8 +124,8 @@ describe('score semantics', () => {
   });
   it.each([
     [5, 'great'],
-    [15, 'good'],
-    [30, 'excellent'],
+    [15, 'excellent'],
+    [30, 'good'],
     [80, 'inaccuracy'],
     [160, 'mistake'],
     [320, 'blunder'],
@@ -214,13 +214,15 @@ describe('score semantics', () => {
         true,
       ),
     ).toEqual({ classification: 'brilliant', lossCp: 0, uncertain: false });
+    // A mate-in-1 threat after the move is not a delivered checkmate.
     expect(
       classifyMove(
         { type: 'mate', value: 2, winner: 'w' },
         { type: 'mate', value: 1, winner: 'w' },
         'w',
+        true,
       ).classification,
-    ).toBe('brilliant');
+    ).toBe('best');
     expect(
       classifyMove({ type: 'cp', value: 100 }, { type: 'cp', value: 92 }, 'w', false, false, {
         sacrifice: true,
@@ -230,7 +232,7 @@ describe('score semantics', () => {
       classifyMove({ type: 'cp', value: 100 }, { type: 'cp', value: 60 }, 'w', false, false, {
         sacrifice: true,
       }).classification,
-    ).toBe('excellent');
+    ).toBe('good');
     expect(
       classifyMove(
         { type: 'mate', value: 4, winner: 'w' },

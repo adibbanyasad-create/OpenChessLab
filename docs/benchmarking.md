@@ -21,9 +21,15 @@ Each completed run includes a per-position summary:
 - `meanCp`: mean of centipawn evaluations only, or null when no centipawn score exists.
 - `disagreementCp`: maximum minus minimum centipawn evaluation, or null with fewer than two centipawn scores.
 - `mateCount`: number of reported mate evaluations.
-- `missingScoreCount`: reserved for future incomplete-score handling; currently always zero.
+- `missingScoreCount`: number of engine results for the position without a finite score. Zero for a complete run.
 
 Mate evaluations are never averaged into centipawn means. They are counted separately because a signed mate surrogate would distort numerical statistics. A smaller spread means closer reported evaluations, not proof that one engine is correct. Older reports may omit `comparisons`; do not infer agreement values for them.
+
+## Candidate-Move Divergence
+
+The results view lists each position where engines chose different moves, or where their centipawn scores differ by at least 50 cp (or report conflicting mates). Select a position to see the board: each engine's chosen move is drawn as an arrow, and the legend names the engine behind each colour. Only the first three engines get arrows.
+
+Divergence shows where engines disagree, not which one is right. Verify a surprising position with a deeper search, a game review, or another engine before drawing conclusions from it.
 
 ## What Is Measured
 

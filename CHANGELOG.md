@@ -2,6 +2,57 @@
 
 Meaningful changes are recorded here. Source publication and a tagged GitHub release are separate events; no release or deployment is implied by a version heading alone.
 
+## Unreleased
+
+### Added
+
+- Review summary can be copied as Markdown with a "Copy review summary" button. It reports unavailable values as unavailable and labels the result as heuristic.
+- `docs/good-first-issues.md` lists small starter tasks for new contributors, linked from CONTRIBUTING.
+- Variation study: read PGN with branches, NAG symbols, and brace comments, navigate the tree, add legal moves as new branches, and export PGN (`POST /api/variations/parse`).
+- Engine gauntlet: head-to-head matches with alternating colours, optional opening FENs, an Elo estimate with a 95% interval, and an optional SPRT stopping rule (`POST /api/matches`, job kind `match`).
+- Opening books: Polyglot `.bin` books configured with `POLYGLOT_BOOK` serve moves through `GET /api/book`, show in the study view, and can start match games.
+- Syzygy tablebases: `SYZYGY_PATH` is passed as `SyzygyPath` to engines that advertise it, and a warning explains when an engine does not.
+- Candidate-move divergence: benchmark results list positions where engines choose different moves or disagree on score, with a board overlay of up to three engines' choices.
+- macOS (Apple silicon) and Linux (x64) desktop executables in CI and in release drafts, alongside the Windows executable.
+
+### Fixed
+
+- The Content Security Policy now allows browser requests to Chess.com and Lichess for online import (`connect-src`). Confirm the import in a real browser; the policy header is covered by an integration test.
+- Long reviews are no longer cut off by the five-minute job limit. The job deadline grows with the number of positions (`reviewTimeoutMs`).
+- The engine options probe runs through the same job manager, so it respects the two-engine limit and benchmark isolation, and returns 502 on failure.
+- Review warnings from engines are reported instead of an always-empty list, deduplicated and capped at 50.
+- Benchmark history: unreadable or newer-format stored data is kept under `ocl-benchmarks-v1-unreadable` before the next save, instead of being overwritten.
+- The offline engine recovers from a single worker failure; it is disabled only after three consecutive failures.
+- Online sync reports an error when every archive fails, and keeps partial results when only some fail.
+- Benchmark comparisons count missing scores instead of hard-coding zero, and an engine that returns no principal variation produces a clear error.
+- Client logic in benchmark history, offline engine, online sync, and the API helper is included in test coverage.
+- The Android release build refuses to run without signing secrets and verifies the APK is not debug-signed.
+- The server refuses to listen on a non-loopback address without an API token unless `OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE=1` is set.
+- Hardened the new PGN reader against quadratic and backtracking input (adversarial inputs at 200 KB finish in tens of milliseconds), stored PGN header names as plain data, and bounded engine move time at the point of use. `GET /api/book` and `POST /api/variations/parse` have their own rate limit of 120 requests per minute.
+
+- Android launcher icon: the adaptive-icon background was white, so the white knight glyph was invisible. The background is now the brand green.
+- Game review labels followed the loss ladder backwards: a 25–69 cp loss was labeled excellent and a 10–24 cp loss good. Labels now increase in severity with the loss (great < 10 cp, excellent 10–24, good 25–69, inaccuracy 70–149, mistake 150–299, blunder 300+).
+- Game review called any best capture that left one side ahead "brilliant". Brilliant sacrifices now require the mover to give up net material (at least two points), so a winning capture that gives nothing up is labeled best.
+- "Brilliant" overstated three cases: a best move that only threatened mate in one, a non-best checkmate, and a Black sacrifice judged by the absolute score rather than from Black's side. Brilliant now means a checkmate the engine chose, or a sacrifice that makes a non-decisive position decisive for the mover.
+- The move-practice button and its messages now say "error" instead of "blunder", because the set includes mistakes and misses as well as blunders.
+- Average loss and accuracy in the review summary cap each move's loss at 1,000 cp, so one mate-distance swing no longer drives a player's average to thousands of centipawns. Per-move losses are unchanged.
+- The review summary now shows the count of "good" moves, which were missing from the legend.
+- Blunder glyphs no longer shake and rotate in the notation list, and the mobile navigation bar no longer blurs the content behind it.
+- Reduced main-thread work while stepping through moves and reviewing: review lookups use a map instead of a scan per move, scroll sync no longer forces a synchronous layout, the chess position is reused per FEN, and the saved workspace is written at most every 300 ms (and on page hide).
+
+### Changed
+
+- Match move waits use a server-owned limit: an engine that does not answer a `go movetime` request is stopped after the largest allowed move time plus five seconds. Short moves therefore wait longer before a hung engine is stopped (up to about ten seconds instead of about five).
+- Engine options passed in requests may not set `Threads`, `Hash`, `MultiPV`, or `SyzygyPath`. Those are managed by the server and are ignored with a warning.
+
+### Migration
+
+- The container image no longer sets `OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE`. Start it with `-e OPENCHESSLAB_API_TOKEN=...`, as documented in the installation guide.
+- Job kinds now include `match`. Clients that switch on the job kind should handle it.
+- Benchmark rows and comparisons keep their shape; `missingScoreCount` is now computed, not fixed at zero.
+- Brilliant labels are stricter: fewer moves are brilliant than in earlier reviews, and checkmates the engine did not choose are no longer brilliant. Average loss and accuracy are capped at 1,000 cp per move. Re-run reviews to see the new labels.
+- Review labels changed meaning for the 10–69 cp band: `excellent` is now 10–24 cp and `good` is now 25–69 cp (they were reversed). `brilliant` for sacrifices now needs a net material loss of at least two points. Counts in stored review exports are historical facts; only new reviews use the corrected rules. Compare new exports with older ones before drawing conclusions about label counts.
+
 ## 0.7.0 - 2026-11-27
 
 ### Added

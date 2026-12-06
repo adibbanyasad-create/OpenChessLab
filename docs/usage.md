@@ -42,19 +42,19 @@ The evaluation timeline appears after a completed review. Select a point to navi
 Labels estimate centipawn loss for the player who moved, comparing the evaluation before and after the move. These are documented OpenChessLab heuristics, not chess.com's proprietary Game Review scores. Classifications are:
 
 - Book: played within the recognized opening-name table.
-- Brilliant (!!): engine best move with a capture/check and a decisive evaluation, a delivered mate (mate-in-1 or faster), or a sacrifice within 15 cp of perfect.
+- Brilliant (!!): either (a) the engine's best move is a checkmate on the board (not a mate threat), or (b) a sacrifice: the move gives up at least two points of net material (a bishop for a pawn, for example), the position was not already decisive for the mover, and it is decisive for the mover afterward (more than 1.5 pawns, or a forced mate for the mover). A sacrifice within 15 cp of the best move also counts. A winning capture that gives nothing up is labeled best, not brilliant. A checkmate the engine did not choose is judged by its loss, not labeled brilliant.
 - Best: exactly the engine's recommended move.
-- Great (!): effectively no measured loss, including strong non-best continuations.
-- Excellent (!): roughly 25–69 cp estimated loss.
-- Good: roughly 10–24 cp estimated loss, or any move whose adjacent evaluations did not confirm the requested depth (shown with `~` and no invented loss).
+- Great (!): under 10 cp estimated loss, including strong non-best continuations.
+- Excellent (✓): roughly 10–24 cp estimated loss.
+- Good: roughly 25–69 cp estimated loss, or any move whose adjacent evaluations did not confirm the requested depth (shown with `~` and no invented loss).
 - Inaccuracy (?!): roughly 70–149 cp estimated loss.
 - Mistake (?): roughly 150–299 cp estimated loss.
 - Miss (?): a lost mating opportunity at mistake-level loss or worse.
 - Blunder (??): roughly 300 cp or more estimated loss.
 
-Mate scores use a signed 10,000 cp surrogate for this heuristic. Changing a mate distance for the same winner does not incur a loss. These labels are depth-dependent; they are not centipawn accuracy, win probability, or a strength rating. Positions whose requested depth was not confirmed are marked in the result. If either adjacent evaluation is unconfirmed, the move is labeled uncertain (`~`) with no invented loss value. FEN-only searches do not include repetition history.
+Mate scores use a signed 10,000 cp surrogate for this heuristic. Changing a mate distance for the same winner does not incur a loss. Per-move losses in the notation are not capped, but the average and accuracy use each loss capped at 1,000 cp, so one mate-distance swing cannot dominate a player's summary. These labels are depth-dependent; they are not centipawn accuracy, win probability, or a strength rating. Positions whose requested depth was not confirmed are marked in the result. If either adjacent evaluation is unconfirmed, the move is labeled uncertain (`~`) with no invented loss value. FEN-only searches do not include repetition history.
 
-The review footer reports the recognized opening, when one matches the built-in table, plus per-side accuracy, confident/uncertain move counts, average confident loss, and label totals. Accuracy is `100 * e^(-0.004 * average confident loss)`, excluding uncertain moves. This formula is shown so anyone can reproduce the result; it is not a FIDE, Lichess, or chess.com rating.
+The review footer reports the recognized opening, when one matches the built-in table, plus per-side accuracy, confident/uncertain move counts, average confident loss, and label totals. Accuracy is `100 * e^(-0.004 * average confident loss)`, excluding uncertain moves, with each loss capped at 1,000 cp for this average. This formula is shown so anyone can reproduce the result; it is not a FIDE, Lichess, or chess.com rating.
 
 Use the notation panel's review-export button to download a CSV of plies, evaluations, classifications, losses, uncertainty flags, phases, book flags, and best moves. Uncertainty is exported explicitly, so downstream analysis can exclude uncertain rows instead of treating them as confident judgments.
 
@@ -69,6 +69,18 @@ Use the notation panel's review-export button to download a CSV of plies, evalua
 - On the focused board: arrow keys move between squares; Enter or Space selects a piece or destination.
 
 Shortcuts do not intercept typing inside inputs or any open dialog, including promotion and history confirmation. Board focus is retained across keyboard moves and flips. The board, controls, imports, and promotion choices are keyboard reachable.
+
+## Study Variations
+
+Open **Variation study**, paste PGN that contains branches, and read it. The tree lists every line with its NAG symbols and comments. Select any move to see the position on the board. Add a move from the selected position to create a new branch; an illegal move is refused with an explanation. Export the study as PGN with the **Export PGN** button. The tree is kept only for the current page session, so export it to keep it.
+
+When the server has an opening book configured, the **Opening book** panel lists its moves for the selected position. Without a book, the panel says so.
+
+## Run an Engine Gauntlet
+
+Open **Engine gauntlet** to play two engines against each other. Games alternate colours, so neither side gets a built-in advantage. Set the number of games, the time per move, and the maximum plies. Optional opening positions can be entered one FEN per line. The result shows the score, an Elo estimate for engine A over engine B with its 95% interval, and each game's ending.
+
+To stop as soon as the result is clear, enable **Stop with SPRT** and set the Elo gain you want to detect (H1) and the gain you want to rule out (H0). A decision of `continue` means more games are needed.
 
 ## Keep Experiment Records
 

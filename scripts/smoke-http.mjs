@@ -9,9 +9,14 @@ assert.ok(
 );
 assert.ok(['http:', 'https:'].includes(base.protocol));
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+// The container is started with a throwaway token, so every request except health carries it.
+const token = process.env.OPENCHESSLAB_API_TOKEN;
 const request = async (path, options = {}) => {
+  const headers = new Headers(options.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
   const response = await fetch(new URL(path, base), {
     ...options,
+    headers,
     signal: AbortSignal.timeout(5000),
   });
   assert.ok(response.ok, `${path}: HTTP ${response.status}`);

@@ -32,6 +32,16 @@ const flag = (name, fallback) => {
 const outDir = resolve(root, flag('--out', 'dist/desktop'));
 const baseName = flag('--name', 'OpenChessLab');
 const isWindows = process.platform === 'win32';
+const isMacOS = process.platform === 'darwin';
+
+function runOrThrow(command, commandArgs, purpose) {
+  const result = spawnSync(command, commandArgs, { encoding: 'utf8' });
+  if (result.error || result.status !== 0) {
+    throw new Error(
+      `Could not ${purpose}: ${result.error?.message ?? result.stderr ?? 'unknown error'}`,
+    );
+  }
+}
 const binaryName = isWindows ? `${baseName}.exe` : baseName;
 
 async function required(path, label) {
@@ -88,9 +98,14 @@ try {
   await writeFile(configPath, JSON.stringify(seaConfig));
   execFileSync(process.execPath, ['--experimental-sea-config', configPath], { stdio: 'inherit' });
 
-  // 3. Inject the blob into a copy of the running Node binary.
+  // 3. Inject the blob into a copy of the running Node binary. Mach-O binaries
+  // (macOS) need their signature removed before injection, a named segment, and an
+  // ad-hoc re-signature afterwards, or the modified binary will not launch.
   const binaryPath = join(outDir, binaryName);
   await copyFile(process.execPath, binaryPath);
+  if (isMacOS) {
+    runOrThrow('codesign', ['--remove-signature', binaryPath], 'remove the Node signature');
+  }
   const injected = spawnSync(
     process.execPath,
     [
@@ -100,11 +115,17 @@ try {
       seaConfig.output,
       '--sentinel-fuse',
       'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2',
+      ...(isMacOS ? ['--macho-segment-name', 'NODE_SEA'] : []),
     ],
     { encoding: 'utf8' },
   );
   if (injected.error || injected.status !== 0)
     throw new Error(injected.error?.message ?? injected.stderr);
+  if (isMacOS) {
+    // Ad-hoc signature only: this lets the binary run locally, but Gatekeeper still
+    // warns on first launch because the build is not notarized.
+    runOrThrow('codesign', ['--sign', '-', '--force', binaryPath], 'ad-hoc sign the executable');
+  }
 
   // 3b. On Windows, stamp the executable icon + version metadata with the
   // pure-JS resedit library (in-process: no external binary that can hang).
