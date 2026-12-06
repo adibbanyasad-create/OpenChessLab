@@ -278,10 +278,10 @@ export function MoveList({
             type="button"
             className="button secondary training-start-btn"
             onClick={onStartTraining}
-            title="Practice finding the best move for each mistake in this game"
+            title="Practice finding the best move for each blunder, mistake, or miss in this game"
           >
             <Target size={15} />
-            Practice {blunderCount} {blunderCount === 1 ? 'blunder' : 'blunders'}
+            Practice {blunderCount} {blunderCount === 1 ? 'error' : 'errors'}
           </button>
         )}
         <button className="button review-button" disabled={!game.moves.length} onClick={onReview}>

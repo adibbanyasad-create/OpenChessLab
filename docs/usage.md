@@ -42,7 +42,7 @@ The evaluation timeline appears after a completed review. Select a point to navi
 Labels estimate centipawn loss for the player who moved, comparing the evaluation before and after the move. These are documented OpenChessLab heuristics, not chess.com's proprietary Game Review scores. Classifications are:
 
 - Book: played within the recognized opening-name table.
-- Brilliant (!!): engine best move that gives up net material (at least two points, such as a bishop for a pawn) and leaves a decisive evaluation, a delivered mate (mate-in-1 or faster), or a sacrifice within 15 cp of perfect. A winning capture that gives nothing up is labeled best, not brilliant.
+- Brilliant (!!): either (a) the engine's best move is a checkmate on the board (not a mate threat), or (b) a sacrifice: the move gives up at least two points of net material (a bishop for a pawn, for example), the position was not already decisive for the mover, and it is decisive for the mover afterward (more than 1.5 pawns, or a forced mate for the mover). A sacrifice within 15 cp of the best move also counts. A winning capture that gives nothing up is labeled best, not brilliant. A checkmate the engine did not choose is judged by its loss, not labeled brilliant.
 - Best: exactly the engine's recommended move.
 - Great (!): under 10 cp estimated loss, including strong non-best continuations.
 - Excellent (✓): roughly 10–24 cp estimated loss.
@@ -52,9 +52,9 @@ Labels estimate centipawn loss for the player who moved, comparing the evaluatio
 - Miss (?): a lost mating opportunity at mistake-level loss or worse.
 - Blunder (??): roughly 300 cp or more estimated loss.
 
-Mate scores use a signed 10,000 cp surrogate for this heuristic. Changing a mate distance for the same winner does not incur a loss. These labels are depth-dependent; they are not centipawn accuracy, win probability, or a strength rating. Positions whose requested depth was not confirmed are marked in the result. If either adjacent evaluation is unconfirmed, the move is labeled uncertain (`~`) with no invented loss value. FEN-only searches do not include repetition history.
+Mate scores use a signed 10,000 cp surrogate for this heuristic. Changing a mate distance for the same winner does not incur a loss. Per-move losses in the notation are not capped, but the average and accuracy use each loss capped at 1,000 cp, so one mate-distance swing cannot dominate a player's summary. These labels are depth-dependent; they are not centipawn accuracy, win probability, or a strength rating. Positions whose requested depth was not confirmed are marked in the result. If either adjacent evaluation is unconfirmed, the move is labeled uncertain (`~`) with no invented loss value. FEN-only searches do not include repetition history.
 
-The review footer reports the recognized opening, when one matches the built-in table, plus per-side accuracy, confident/uncertain move counts, average confident loss, and label totals. Accuracy is `100 * e^(-0.004 * average confident loss)`, excluding uncertain moves. This formula is shown so anyone can reproduce the result; it is not a FIDE, Lichess, or chess.com rating.
+The review footer reports the recognized opening, when one matches the built-in table, plus per-side accuracy, confident/uncertain move counts, average confident loss, and label totals. Accuracy is `100 * e^(-0.004 * average confident loss)`, excluding uncertain moves, with each loss capped at 1,000 cp for this average. This formula is shown so anyone can reproduce the result; it is not a FIDE, Lichess, or chess.com rating.
 
 Use the notation panel's review-export button to download a CSV of plies, evaluations, classifications, losses, uncertainty flags, phases, book flags, and best moves. Uncertainty is exported explicitly, so downstream analysis can exclude uncertain rows instead of treating them as confident judgments.
 

@@ -523,7 +523,7 @@ export function App() {
 
   const startTraining = () => {
     if (!trainingErrors.length) {
-      setToast('No blunders found to practice in this game.');
+      setToast('No errors found to practice in this game.');
       return;
     }
     setTraining({
@@ -903,7 +903,7 @@ export function App() {
                         <div
                           className="training-banner"
                           role="region"
-                          aria-label="Blunder practice mode"
+                          aria-label="Error practice mode"
                         >
                           <div className="training-banner-header">
                             <span className="training-banner-badge">
@@ -941,7 +941,7 @@ export function App() {
                                 onClick={nextTrainingError}
                               >
                                 {training.errorIndex + 1 < trainingErrors.length
-                                  ? 'Next blunder'
+                                  ? 'Next error'
                                   : 'Finish practice'}
                                 <ArrowRight size={14} />
                               </button>

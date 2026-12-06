@@ -1,5 +1,11 @@
 import { Chess, type Square } from 'chess.js';
-import { classifyMove, gamePhase, reviewAccuracy } from './chess.js';
+import {
+  AVERAGE_LOSS_CAP_CP,
+  classifyMove,
+  gamePhase,
+  isDecisiveFor,
+  reviewAccuracy,
+} from './chess.js';
 import { openingFromMoves } from './openings.js';
 import type {
   Classification,
@@ -71,13 +77,13 @@ export function annotateMove(
     before.score.type === 'mate' &&
     before.score.winner === move.color &&
     after.score.type !== 'mate';
+  // A sacrifice gives up at least two points of net material and turns a
+  // position that was not decisive for the mover into one that is.
   const sacrifice =
     !uncertain &&
-    before.bestMove === uci &&
-    before.score.type === 'cp' &&
-    after.score.type === 'cp' &&
-    Math.abs(after.score.value) > 150 &&
-    netMaterialGiven(move) >= 2;
+    netMaterialGiven(move) >= 2 &&
+    isDecisiveFor(after.score, move.color) &&
+    !isDecisiveFor(before.score, move.color);
   const classified = classifyMove(
     before.score,
     after.score,
@@ -116,7 +122,11 @@ export function summarizePlayer(
   color: 'w' | 'b',
 ): ReviewPlayerSummary {
   const moves = annotations.filter((_, index) => colors[index] === color);
-  const losses = moves.map((annotation) => annotation.lossCp);
+  // Averages and accuracy use losses capped at AVERAGE_LOSS_CAP_CP so that one
+  // mate-distance swing cannot dominate a player's summary.
+  const losses = moves.map((annotation) =>
+    annotation.lossCp === null ? null : Math.min(annotation.lossCp, AVERAGE_LOSS_CAP_CP),
+  );
   const counts = emptyCounts();
   for (const annotation of moves) counts[annotation.classification]++;
   const confident = losses.filter((loss): loss is number => loss !== null);

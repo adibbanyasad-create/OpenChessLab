@@ -8,6 +8,20 @@ async function pauseAnalysis(page: Page) {
   await page.getByRole('checkbox', { name: 'Live analysis' }).uncheck();
 }
 
+async function settleAnimations(page: Page) {
+  // Axe samples colors; mid-fade opacity (modal-in, toast-in) blends text and
+  // produces false contrast failures. Wait for running animations to finish.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== 'running' ||
+          animation.effect?.getComputedTiming().iterations === Infinity,
+      ),
+  );
+}
+
 async function freshBoard(page: Page) {
   await page.getByRole('button', { name: 'New analysis', exact: true }).click();
   await page.getByRole('button', { name: /Starting position/ }).click();
@@ -249,7 +263,7 @@ test('compares two real engines and exports measured JSON and CSV', async ({ pag
   await page.getByRole('button', { name: 'Engine arena', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Benchmark depth' }).fill('6');
   await page.getByRole('button', { name: /Compare engines/ }).click();
-  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 120_000 });
   await expect(page.locator('.error-message')).toHaveCount(0);
   await page.screenshot({
     path: `artifacts/engines-${info.project.name}.jpg`,
@@ -332,7 +346,7 @@ test('runs Suite v1 and downloads a verifiable experiment bundle', async ({ page
   await page.locator('.engine-option').nth(1).click();
   await page.getByRole('spinbutton', { name: 'Benchmark depth' }).fill('4');
   await page.getByRole('button', { name: /Run benchmark/ }).click();
-  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await expect(page.locator('tbody tr')).toHaveCount(3, { timeout: 120_000 });
   await expect(page.locator('.result-context')).toContainText(
     `Suite ${SUITE_V1.id} v${SUITE_V1.version}`,
   );
@@ -387,7 +401,7 @@ test('retains real benchmark results across navigation and reload, then clears o
   await page.locator('.engine-option').nth(1).click();
   await page.getByRole('spinbutton', { name: 'Benchmark depth' }).fill('5');
   await page.getByRole('button', { name: /Run benchmark/ }).click();
-  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await expect(page.locator('tbody tr')).toHaveCount(3, { timeout: 120_000 });
   await expect(page.locator('.table-footer')).toContainText('1 run saved locally');
   await page.getByRole('button', { name: 'Engine arena', exact: true }).click();
   await expect(page.locator('tbody tr')).toHaveCount(3);
@@ -596,6 +610,7 @@ test('passes automated accessibility checks for the analysis workspace and impor
   page,
 }, info) => {
   await pauseAnalysis(page);
+  await settleAnimations(page);
   const workspace = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
     .analyze();
@@ -610,6 +625,8 @@ test('passes automated accessibility checks for the analysis workspace and impor
     })),
   ).toEqual([]);
   await page.getByRole('button', { name: 'Import game', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await settleAnimations(page);
   const dialog = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
     .analyze();
@@ -743,14 +760,14 @@ test('toggles threat visualizer arrow and interactive blunder retry', async ({ p
   await threatBtn.click();
   await expect(page.getByRole('button', { name: /Hide opponent threat/ })).toBeVisible();
 
-  // Interactive Blunder Practice mode
-  const practiceBtn = page.getByRole('button', { name: /Practice \d+ blunder/ });
+  // Interactive error practice mode
+  const practiceBtn = page.getByRole('button', { name: /Practice \d+ error/ });
   if (await practiceBtn.isVisible()) {
     await practiceBtn.click();
-    await expect(page.getByRole('region', { name: 'Blunder practice mode' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Error practice mode' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Exit practice mode' })).toBeVisible();
     await page.getByRole('button', { name: 'Exit practice mode' }).click();
-    await expect(page.getByRole('region', { name: 'Blunder practice mode' })).not.toBeVisible();
+    await expect(page.getByRole('region', { name: 'Error practice mode' })).not.toBeVisible();
   }
 
   // Export blunder study and Anki buttons

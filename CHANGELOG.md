@@ -31,6 +31,9 @@ Meaningful changes are recorded here. Source publication and a tagged GitHub rel
 - Android launcher icon: the adaptive-icon background was white, so the white knight glyph was invisible. The background is now the brand green.
 - Game review labels followed the loss ladder backwards: a 25–69 cp loss was labeled excellent and a 10–24 cp loss good. Labels now increase in severity with the loss (great < 10 cp, excellent 10–24, good 25–69, inaccuracy 70–149, mistake 150–299, blunder 300+).
 - Game review called any best capture that left one side ahead "brilliant". Brilliant sacrifices now require the mover to give up net material (at least two points), so a winning capture that gives nothing up is labeled best.
+- "Brilliant" overstated three cases: a best move that only threatened mate in one, a non-best checkmate, and a Black sacrifice judged by the absolute score rather than from Black's side. Brilliant now means a checkmate the engine chose, or a sacrifice that makes a non-decisive position decisive for the mover.
+- The move-practice button and its messages now say "error" instead of "blunder", because the set includes mistakes and misses as well as blunders.
+- Average loss and accuracy in the review summary cap each move's loss at 1,000 cp, so one mate-distance swing no longer drives a player's average to thousands of centipawns. Per-move losses are unchanged.
 - The review summary now shows the count of "good" moves, which were missing from the legend.
 - Blunder glyphs no longer shake and rotate in the notation list, and the mobile navigation bar no longer blurs the content behind it.
 - Reduced main-thread work while stepping through moves and reviewing: review lookups use a map instead of a scan per move, scroll sync no longer forces a synchronous layout, the chess position is reused per FEN, and the saved workspace is written at most every 300 ms (and on page hide).
@@ -45,6 +48,7 @@ Meaningful changes are recorded here. Source publication and a tagged GitHub rel
 - The container image no longer sets `OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE`. Start it with `-e OPENCHESSLAB_API_TOKEN=...`, as documented in the installation guide.
 - Job kinds now include `match`. Clients that switch on the job kind should handle it.
 - Benchmark rows and comparisons keep their shape; `missingScoreCount` is now computed, not fixed at zero.
+- Brilliant labels are stricter: fewer moves are brilliant than in earlier reviews, and checkmates the engine did not choose are no longer brilliant. Average loss and accuracy are capped at 1,000 cp per move. Re-run reviews to see the new labels.
 - Review labels changed meaning for the 10–69 cp band: `excellent` is now 10–24 cp and `good` is now 25–69 cp (they were reversed). `brilliant` for sacrifices now needs a net material loss of at least two points. Counts in stored review exports are historical facts; only new reviews use the corrected rules. Compare new exports with older ones before drawing conclusions about label counts.
 
 ## 0.7.0 - 2026-11-27
