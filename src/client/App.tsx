@@ -4,6 +4,7 @@ import {
   Suspense,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -188,7 +189,7 @@ export function App() {
   const OFFLINE_ID = 'stockfish-offline';
   const offlineActive = engineId === OFFLINE_ID;
   const fen = game.positions[ply] ?? game.initialFen;
-  const chess = new Chess(fen);
+  const chess = useMemo(() => new Chess(fen), [fen]);
   const isSample = game.headers.Event === 'A Night at the Opera';
   const review = offlineActive
     ? offlineReview.reviewedPgn === game.pgn
@@ -285,12 +286,39 @@ export function App() {
     return () => controller.abort();
   }, [connectionRevision]);
 
+  // Debounced so stepping through moves does not synchronously rewrite storage on every ply.
+  // A pending write is flushed on pagehide so a reload right after a move keeps it.
+  const pendingWorkspaceSave = useRef<string | null>(null);
   useEffect(() => {
-    try {
-      localStorage.setItem('ocl-workspace-v1', JSON.stringify({ pgn: game.pgn, ply }));
-    } catch {
-      /* Export remains available when browser storage is disabled. */
-    }
+    const flush = () => {
+      const payload = pendingWorkspaceSave.current;
+      if (payload === null) return;
+      pendingWorkspaceSave.current = null;
+      try {
+        localStorage.setItem('ocl-workspace-v1', payload);
+      } catch {
+        /* Export remains available when browser storage is disabled. */
+      }
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+  useEffect(() => {
+    pendingWorkspaceSave.current = JSON.stringify({ pgn: game.pgn, ply });
+    const timer = setTimeout(() => {
+      const payload = pendingWorkspaceSave.current;
+      if (payload === null) return;
+      pendingWorkspaceSave.current = null;
+      try {
+        localStorage.setItem('ocl-workspace-v1', payload);
+      } catch {
+        /* Export remains available when browser storage is disabled. */
+      }
+    }, 300);
+    return () => clearTimeout(timer);
   }, [game.pgn, ply]);
 
   useEffect(() => {

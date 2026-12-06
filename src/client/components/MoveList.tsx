@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -54,23 +54,36 @@ export function MoveList({
     grouped.set(number, group);
   }
 
-  const activeAnnotation = review?.annotations.find((candidate) => candidate.ply === ply);
-  const blunderCount =
-    review?.annotations.filter(
-      (a) =>
-        !a.uncertain && ['blunder', 'mistake', 'miss'].includes(a.classification) && a.bestMove,
-    ).length ?? 0;
+  // One lookup table per review instead of a linear scan per move per render.
+  const annotationByPly = useMemo(
+    () => new Map((review?.annotations ?? []).map((annotation) => [annotation.ply, annotation])),
+    [review],
+  );
+  const activeAnnotation = annotationByPly.get(ply);
+  const blunderCount = useMemo(
+    () =>
+      (review?.annotations ?? []).filter(
+        (a) =>
+          !a.uncertain && ['blunder', 'mistake', 'miss'].includes(a.classification) && a.bestMove,
+      ).length,
+    [review],
+  );
   useEffect(() => {
-    const parent = scroll.current;
-    const active = parent?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (parent && active) {
-      const top = active.offsetTop;
-      if (
-        top < parent.scrollTop ||
-        top + active.offsetHeight > parent.scrollTop + parent.clientHeight
-      )
-        parent.scrollTop = Math.max(0, top - parent.clientHeight / 2);
-    }
+    // Layout reads are deferred to the next frame so they do not force a
+    // synchronous reflow in the middle of the board update.
+    const frame = requestAnimationFrame(() => {
+      const parent = scroll.current;
+      const active = parent?.querySelector<HTMLElement>('[aria-current="step"]');
+      if (parent && active) {
+        const top = active.offsetTop;
+        if (
+          top < parent.scrollTop ||
+          top + active.offsetHeight > parent.scrollTop + parent.clientHeight
+        )
+          parent.scrollTop = Math.max(0, top - parent.clientHeight / 2);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [ply]);
   return (
     <section className="card notation-card">
@@ -127,9 +140,7 @@ export function MoveList({
               <span className="move-number">{number}.</span>
               {(['w', 'b'] as const).map((color) => {
                 const move = moves[color];
-                const annotation = review?.annotations.find(
-                  (candidate) => candidate.ply === move?.ply,
-                );
+                const annotation = move ? annotationByPly.get(move.ply) : undefined;
                 return move ? (
                   <button
                     className={`notation-move ${move.ply === ply ? 'current' : ''} ${annotation?.classification ?? ''}`}
@@ -229,6 +240,7 @@ export function MoveList({
                 'great',
                 'best',
                 'excellent',
+                'good',
                 'book',
                 'inaccuracy',
                 'mistake',
@@ -243,7 +255,7 @@ export function MoveList({
                     (annotation) => !annotation.uncertain && annotation.classification === kind,
                   ).length
                 }{' '}
-                {kind === 'inaccuracy' ? 'inaccuracies' : `${kind}s`}
+                {kind === 'inaccuracy' ? 'inaccuracies' : kind === 'good' ? 'good' : `${kind}s`}
               </span>
             ))}
             {review.annotations.some((annotation) => annotation.uncertain) && (

@@ -124,8 +124,8 @@ describe('score semantics', () => {
   });
   it.each([
     [5, 'great'],
-    [15, 'good'],
-    [30, 'excellent'],
+    [15, 'excellent'],
+    [30, 'good'],
     [80, 'inaccuracy'],
     [160, 'mistake'],
     [320, 'blunder'],
@@ -230,7 +230,7 @@ describe('score semantics', () => {
       classifyMove({ type: 'cp', value: 100 }, { type: 'cp', value: 60 }, 'w', false, false, {
         sacrifice: true,
       }).classification,
-    ).toBe('excellent');
+    ).toBe('good');
     expect(
       classifyMove(
         { type: 'mate', value: 4, winner: 'w' },

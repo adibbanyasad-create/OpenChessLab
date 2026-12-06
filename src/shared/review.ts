@@ -1,3 +1,4 @@
+import { Chess, type Square } from 'chess.js';
 import { classifyMove, gamePhase, reviewAccuracy } from './chess.js';
 import { openingFromMoves } from './openings.js';
 import type {
@@ -38,6 +39,22 @@ export function emptyCounts(): Record<Classification, number> {
   };
 }
 
+const PIECE_POINTS: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+// Net material the mover gives up on this move: the value of the moved piece
+// minus the value of the piece it captures (zero when nothing is captured).
+// A sacrifice needs a net loss of at least two points (a piece for a pawn or
+// more). A winning capture that gives nothing up is not a sacrifice.
+export function netMaterialGiven(move: GameData['moves'][number]): number {
+  const board = new Chess(move.before);
+  const mover = board.get(move.from as Square);
+  if (!mover) return 0;
+  const target = board.get(move.to as Square);
+  const captured = target && target.color !== mover.color ? PIECE_POINTS[target.type]! : 0;
+  if (!captured) return 0;
+  return PIECE_POINTS[mover.type]! - captured;
+}
+
 export function annotateMove(
   move: GameData['moves'][number],
   before: PositionAnalysis,
@@ -60,7 +77,7 @@ export function annotateMove(
     before.score.type === 'cp' &&
     after.score.type === 'cp' &&
     Math.abs(after.score.value) > 150 &&
-    (move.san.includes('x') || move.san.includes('+'));
+    netMaterialGiven(move) >= 2;
   const classified = classifyMove(
     before.score,
     after.score,

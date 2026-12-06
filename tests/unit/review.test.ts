@@ -4,6 +4,7 @@ import {
   annotateMove,
   assembleReview,
   emptyCounts,
+  netMaterialGiven,
   summarizePlayer,
 } from '../../src/shared/review';
 import type { PositionAnalysis } from '../../src/shared/review';
@@ -139,5 +140,35 @@ describe('shared review assembly', () => {
       0,
     );
     expect(bestAnnotation.refutation).toBeUndefined();
+  });
+  it('measures net material given by a capture, not the capture alone', () => {
+    const pawnTrade = parseGame('1. e4 d5 2. exd5 *');
+    expect(netMaterialGiven(pawnTrade.moves[2]!)).toBe(0);
+    const bishopForPawn = parseGame('1. e4 e5 2. Bc4 Nc6 3. Bxf7+ *');
+    expect(netMaterialGiven(bishopForPawn.moves[4]!)).toBe(2);
+    const quiet = parseGame('1. e4 e5 2. Bc4 *');
+    expect(netMaterialGiven(quiet.moves[2]!)).toBe(0);
+  });
+  it('does not call a best winning capture that gives nothing up a brilliant sacrifice', () => {
+    const game = parseGame('1. e4 d5 2. exd5 *');
+    const move = game.moves[2]!;
+    const winning = { ...cp(0, 'e4d5'), score: { type: 'cp' as const, value: 300 } };
+    const annotation = annotateMove(
+      move,
+      { ...cp(0, 'e4d5') },
+      winning,
+      game.positions.length - 1,
+      0,
+    );
+    expect(annotation.classification).toBe('best');
+  });
+  it('keeps a best sacrifice that gives up material brilliant', () => {
+    const game = parseGame('1. e4 e5 2. Bc4 Nc6 3. Bxf7+ *');
+    const move = game.moves[4]!;
+    const before = { ...cp(0, 'c4f7'), score: { type: 'cp' as const, value: 0 } };
+    const after = { ...cp(0), score: { type: 'cp' as const, value: 320 } };
+    expect(annotateMove(move, before, after, game.positions.length - 1, 0).classification).toBe(
+      'brilliant',
+    );
   });
 });

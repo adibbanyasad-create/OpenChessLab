@@ -248,9 +248,9 @@ export function classifyMove(
           : loss >= 70
             ? 'inaccuracy'
             : loss >= 25
-              ? 'excellent'
+              ? 'good'
               : loss >= 10
-                ? 'good'
+                ? 'excellent'
                 : 'great',
   };
 }
