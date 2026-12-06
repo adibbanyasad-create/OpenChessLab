@@ -28,6 +28,8 @@ Meaningful changes are recorded here. Source publication and a tagged GitHub rel
 - The server refuses to listen on a non-loopback address without an API token unless `OPENCHESSLAB_ALLOW_UNAUTHENTICATED_REMOTE=1` is set.
 - Hardened the new PGN reader against quadratic and backtracking input (adversarial inputs at 200 KB finish in tens of milliseconds), stored PGN header names as plain data, and bounded engine move time at the point of use. `GET /api/book` and `POST /api/variations/parse` have their own rate limit of 120 requests per minute.
 
+- Android launcher icon: the adaptive-icon background was white, so the white knight glyph was invisible. The background is now the brand green.
+
 ### Changed
 
 - Match move waits use a server-owned limit: an engine that does not answer a `go movetime` request is stopped after the largest allowed move time plus five seconds. Short moves therefore wait longer before a hung engine is stopped (up to about ten seconds instead of about five).
